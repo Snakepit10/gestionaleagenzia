@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Valuebet · codice{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7 col-lg-5">
+    <div class="card">
+      <div class="card-header bg-primary text-white"><i class="fas fa-shield-halved me-1"></i>Valuebet · secondo fattore</div>
+      <div class="card-body">
+        {% if da_attivare %}
+          <p>Prima volta: aggiungi Valuebet alla tua app di autenticazione (Google Authenticator, Microsoft Authenticator, Aegis…).</p>
+          <ol class="small">
+            <li>Dal telefono tocca <a href="{{ otpauth }}">questo collegamento</a>, oppure nell'app scegli «inserisci una chiave» e scrivi:
+              <div class="my-2"><code class="fs-6 user-select-all" style="letter-spacing:.08em">{{ segreto }}</code></div>
+              (tipo: basato sul tempo, 6 cifre).</li>
+            <li>Scrivi qui sotto il codice di 6 cifre che l'app mostra.</li>
+          </ol>
+          <p class="small text-muted">La chiave si vede solo finché non è attivata. Non condividerla.</p>
+        {% else %}
+          <p>Scrivi il codice di 6 cifre dell'app di autenticazione.</p>
+        {% endif %}
+        {% if errore %}<div class="alert alert-danger py-2">{{ errore }}</div>{% endif %}
+        <form method="post" autocomplete="off">
+          {% csrf_token %}
+          <input class="form-control form-control-lg text-center mb-3" name="codice" inputmode="numeric" pattern="[0-9 ]{6,7}"
+                 maxlength="7" autofocus required placeholder="000000" style="letter-spacing:.3em">
+          <button class="btn btn-primary w-100" type="submit">Entra</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

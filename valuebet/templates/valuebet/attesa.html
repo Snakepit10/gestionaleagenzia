@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Valuebet{% endblock %}
+{% block content %}
+<div class="alert alert-info">
+  <h5 class="mb-2"><i class="fas fa-hourglass-half me-1"></i>Il pannello Valuebet non è ancora arrivato</h5>
+  Il server Valuebet non ha ancora mandato dati a questo sito. Servono la chiave <code>VALUEBET_CHIAVE</code> tra le
+  variabili del sito, la stessa chiave nel file <code>.env</code> del server Valuebet e il file <code>dati/web.json</code>
+  acceso. Poi la pagina arriva entro un minuto.
+</div>
+{% endblock %}

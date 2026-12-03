@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'crispy_forms',
     'crispy_bootstrap5',
     'app',
+    'valuebet',
 ]
 
 MIDDLEWARE = [
@@ -142,7 +143,14 @@ else:
         'NAME': BASE_DIR / 'db_better_ravanusa.sqlite3',
     }
 
-# Niente router automatico - gestiamo manualmente il database routing
+# Niente router automatico - gestiamo manualmente il database routing.
+# Unica eccezione: le tabelle di Valuebet stanno solo nel database principale (per le altre app il router non decide).
+DATABASE_ROUTERS = ['valuebet.router.SoloPrincipale']
+
+# Valuebet: chiave con cui il server Valuebet manda i dati (stessa di VALUEBET_WEB_CHIAVE nel suo .env).
+# Senza chiave il sito non accetta nulla. VALUEBET_UTENTI: nomi utente ammessi (vuoto = tutti i superuser).
+VALUEBET_CHIAVE = os.environ.get('VALUEBET_CHIAVE', '')
+VALUEBET_UTENTI = [u.strip() for u in os.environ.get('VALUEBET_UTENTI', '').split(',') if u.strip()]
 
 # Password validation
 # https://docs.djangoproject.com/en/4.0/ref/settings/#auth-password-validators

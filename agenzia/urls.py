@@ -19,6 +19,7 @@ urlpatterns = [
     path('test/', simple_test, name='simple_test'),
     path('telegram/webhook/<str:secret>/', telegram_webhook, name='telegram_webhook'),
     path('admin/', admin.site.urls),
+    path('valuebet/', include('valuebet.urls')),
     path('accounts/login/', auth_views.LoginView.as_view(template_name='app/login.html'), name='login'),
     path('accounts/logout/', auth_views.LogoutView.as_view(next_page='logout_complete'), name='logout'),
     path('logout/complete/', TemplateView.as_view(template_name='app/logout.html'), name='logout_complete'),
