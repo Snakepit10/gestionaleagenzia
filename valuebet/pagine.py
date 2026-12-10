@@ -146,7 +146,14 @@ def analisi(request):
     righe = conti.giocate(g, p, f)
     chiuse = [x for x in righe if x['chiusa']]
     filtrato = any(f.get(k) not in ('', None) for k in ('servizio', 'strategia', 'sport', 'mercato', 'qmin', 'qmax'))
+    cum, curva = 0.0, []
+    for x in chiuse:
+        cum += x['unita']
+        curva.append(round(cum, 3))
     ctx = _base(request, 'giocate', g, p) | {
+        'graf_unita': grafici.unita(curva, [conti.giorno(x['piazzata_ms']) for x in chiuse]) if curva else '',
+        'graf_unita_tel': grafici.unita(curva, [conti.giorno(x['piazzata_ms']) for x in chiuse], w=380, h=260) if curva else '',
+        'u_max': max(curva) if curva else None, 'u_min': min(curva) if curva else None,
         'r': conti.riepilogo(righe), 'c': {'partite': len({x['evento'] for x in chiuse})}, 'filtri': f, 'filtrato': filtrato,
         'm': _matrice(request, righe, conti.DIM_GIOCATE, 'mercato', 'quota'),
         'm2': _matrice(request, righe, conti.DIM_GIOCATE, 'sport', 'quota', pr='r2', pc='c2'),

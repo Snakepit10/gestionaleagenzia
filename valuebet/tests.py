@@ -224,6 +224,8 @@ class Pannello(TestCase):
         self.assertIn('1X2', html)
         self.assertIn('1,8–2,1', html)               # quota 1,8: fascia da 1,8 compreso
         self.assertIn('Per strategia', html)
+        self.assertIn('2 giocate chiuse con questi filtri', html)   # grafico delle unità: prematch singole
+        self.assertIn('clipPath', html)
         r = self.client.get('/valuebet/giocate/analisi/?g=pm-s&p=tutto&qmin=2')
         self.assertIn('Nessuna giocata chiusa', r.content.decode())
 

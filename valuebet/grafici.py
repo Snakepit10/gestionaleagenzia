@@ -101,3 +101,53 @@ def calibrazione(punti, w=300, h=200) -> str:
     out.append(f'<text x="{(L + w - R) / 2:.0f}" y="{h-6}" fill="#878787" font-size="10" text-anchor="middle">attese % (dalla NVP)</text>')
     out.append(f'<text x="10" y="{h/2:.0f}" fill="#878787" font-size="10" text-anchor="middle" transform="rotate(-90 10 {h/2:.0f})">vinte %</text></svg>')
     return ''.join(out)
+
+
+_CLIP = [0]
+
+
+def unita(valori, giorni=None, w=720, h=250) -> str:
+    """Somma delle unità giocata dopo giocata, come il grafico di /unita su Telegram: linea verde sopra lo zero, rossa
+    sotto; sull'asse orizzontale il numero della giocata (e il giorno, se dato); segnati il punto più alto e il più basso."""
+    if not valori:
+        return linee([([], VER, '')], w=w, h=h)
+    _CLIP[0] += 1
+    k = _CLIP[0]
+    serie = [0.0] + list(valori)
+    n = len(serie)
+    lo, hi = min(serie), max(serie)
+    pad = (hi - lo) * 0.1 or 1
+    lo, hi = lo - pad, hi + pad
+    L, R, T, B = 40, 10, 22, 34
+    def X(i): return L + (w - L - R) * i / max(n - 1, 1)
+    def Y(v): return T + (h - T - B) * (hi - v) / (hi - lo)
+    y0 = Y(0)
+    out = [f'<svg class="graf" viewBox="0 0 {w} {h}" role="img">',
+           f'<clipPath id="su{k}"><rect x="0" y="0" width="{w}" height="{y0:.1f}"/></clipPath>',
+           f'<clipPath id="giu{k}"><rect x="0" y="{y0:.1f}" width="{w}" height="{h}"/></clipPath>']
+    passo = _passo(lo, hi)
+    v = math.ceil(lo / passo) * passo
+    while v <= hi:
+        y = Y(v)
+        out.append(f'<line x1="{L}" x2="{w-R}" y1="{y:.1f}" y2="{y:.1f}" stroke="{"#5a5a5a" if abs(v) < 1e-9 else "#2a2a2a"}"/>')
+        out.append(f'<text x="{L-6}" y="{y+3.5:.1f}" fill="#878787" font-size="10" text-anchor="end">{f"{v:g}".replace("-", "−").replace(".", ",")}</text>')
+        v += passo
+    pts = ' '.join(f'{X(i):.1f},{Y(x):.1f}' for i, x in enumerate(serie))
+    area = f'{X(0):.1f},{y0:.1f} {pts} {X(n-1):.1f},{y0:.1f}'
+    for clip, col in ((f'su{k}', '#4cd07d'), (f'giu{k}', '#ff7b7b')):
+        out.append(f'<g clip-path="url(#{clip})"><polygon points="{area}" fill="{col}" fill-opacity="0.12"/>'
+                   f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>')
+    for i, col in ((max(range(n), key=lambda j: serie[j]), '#4cd07d'), (min(range(n), key=lambda j: serie[j]), '#ff7b7b')):
+        if i:
+            out.append(f'<circle cx="{X(i):.1f}" cy="{Y(serie[i]):.1f}" r="3.5" fill="{col}"/>')
+            t = f'{serie[i]:+.1f}'.replace('-', '−').replace('.', ',')
+            out.append(f'<text x="{X(i):.1f}" y="{Y(serie[i]) + (-7 if col == "#4cd07d" else 14):.1f}" fill="{col}" font-size="10" '
+                       f'text-anchor="{"end" if i > n * 0.85 else "middle"}">{t} (n. {i})</text>')
+    passi = sorted({round((n - 1) * f) for f in (0, .25, .5, .75, 1)})
+    for i in passi:
+        anchor = 'start' if i == 0 else 'end' if i == n - 1 else 'middle'
+        out.append(f'<text x="{X(i):.1f}" y="{h-19}" fill="#9c9c9c" font-size="10" text-anchor="{anchor}">{i}</text>')
+        if giorni and i:
+            out.append(f'<text x="{X(i):.1f}" y="{h-6}" fill="#666" font-size="9" text-anchor="{anchor}">{escape(str(giorni[i-1]))}</text>')
+    out.append('</svg>')
+    return ''.join(out)

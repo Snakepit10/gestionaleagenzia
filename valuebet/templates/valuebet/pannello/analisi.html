@@ -19,6 +19,9 @@
 <div class="k"><p>Calo massimo</p><b>{{ r.calo|num }} u</b><small>dal punto più alto</small></div>
 <div class="k"><p>Partite</p><b>{{ c.partite|intero }}</b><small>in attesa {{ r.attesa }}</small></div>
 </div>
+<div class="card" style="margin-bottom:14px"><h3>Unità giocata dopo giocata</h3>
+<p class="sub">{{ r.chiuse|intero }} giocate chiuse con questi filtri · totale <span class="{{ r.unita|segno }}">{{ r.unita|num }} u</span> · punto più alto {{ u_max|num }} · più basso {{ u_min|num }} · calo massimo {{ r.calo|num }} u · 1 u = importo della giocata</p>
+{% if graf_unita %}<div class="lg"><span><i style="background:#4cd07d"></i>sopra lo zero</span><span><i style="background:#ff7b7b"></i>sotto lo zero</span><span style="color:#878787">sotto l'asse: numero della giocata e giorno</span></div><div class="solo-pc">{{ graf_unita|safe }}</div><div class="solo-tel">{{ graf_unita_tel|safe }}</div>{% else %}<p class="info">Nessuna giocata chiusa con questi filtri.</p>{% endif %}</div>
 <div class="card" style="margin-bottom:14px"><h3>Matrice</h3><p class="sub">scegli righe e colonne · giocate vere chiuse</p>{% include "valuebet/pannello/_matrice.html" with m=m %}</div>
 <div class="card" style="margin-bottom:14px"><h3>Sport × fascia di quota</h3>{% include "valuebet/pannello/_matrice.html" with m=m2 %}</div>
 <div class="grid g2e">
