@@ -1,7 +1,6 @@
 {% extends "valuebet/pannello/base.html" %}{% load vb %}
 {% block titolo %}Sistema{% endblock %}
 {% block corpo %}<div class="bar"><h1>Sistema</h1><span class="info">i PC client fanno l'esecutore, l'operaio o entrambi · nodo e calcolo restano a casa</span></div>
-{% if not codice_attivo %}<p class="note" style="margin:0 0 14px">Per mandare comandi serve il codice a tempo: <a href="/valuebet/codice/">attivalo una volta qui</a> con l'app di autenticazione.</p>{% endif %}
 {% if codice_pc %}<div class="card" style="border-color:#338ced;margin-bottom:14px"><h3>Codice per {{ codice_pc.0 }}</h3>
 <p style="font-size:24px;letter-spacing:3px;font-weight:700;margin:6px 0">{{ codice_pc.1 }}</p>
 <p class="sub">Scrivilo nel programma del PC nuovo. Vale una volta sola, fino alle {{ codice_scade }}; non verrà più mostrato.</p></div>{% endif %}

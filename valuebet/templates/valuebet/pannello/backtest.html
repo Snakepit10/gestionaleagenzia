@@ -1,13 +1,14 @@
 {% extends "valuebet/pannello/base.html" %}{% load vb %}
 {% block titolo %}Backtest{% endblock %}
 {% block corpo %}{% with titolo="Backtest" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
-<p class="note" style="margin:0 0 14px">Numeri sul passato, solo carta: formulano ipotesi, non le confermano. Mai sommati alle giocate vere.</p>
+<p class="note" style="margin:0 0 14px">Numeri sul passato, solo carta: ogni ordine (simulato o vero) regolato alla quota chiesta, a puntata fissa. Formulano ipotesi, non le confermano. Mai sommati alle giocate vere.</p>
 <div class="grid gl">
 <form class="card" method="get"><h3>Filtri noti al segnale</h3><p class="sub">entrano nella condizione della strategia</p>
 <input type="hidden" name="g" value="{{ g }}">{% if request.GET.p %}<input type="hidden" name="p" value="{{ request.GET.p }}">{% endif %}
 <label class="f">Servizio<select name="servizio"><option value="">tutti</option>{% for s in scelte.servizi %}<option value="{{ s }}" {% if f.servizio == s %}selected{% endif %}>{% for k, v in nomi_servizi.items %}{% if k == s %}{{ v }}{% endif %}{% endfor %}{% if s not in nomi_servizi %}{{ s }}{% endif %}</option>{% endfor %}</select></label>
 <label class="f">Sport<select name="sport"><option value="">tutti</option>{% for s in scelte.sport %}<option value="{{ s }}" {% if f.sport == s %}selected{% endif %}>{% for k, v in nomi_sport.items %}{% if k == s %}{{ v }}{% endif %}{% endfor %}{% if s not in nomi_sport %}{{ s }}{% endif %}</option>{% endfor %}</select></label>
 <label class="f">Mercato<select name="mercato"><option value="">tutti</option>{% for s in scelte.mercati %}<option {% if f.mercato == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+<label class="f">Lega<input name="lega" value="{{ f.lega }}" placeholder="nome esatto" style="max-width:62%"></label>
 <label class="f">Sharp<select name="sharp"><option value="">tutti</option>{% for s in scelte.sharp %}<option {% if f.sharp == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
 <label class="f">Quota da / a<span><input name="qmin" size="4" value="{{ f.qmin|default_if_none:'' }}"> – <input name="qmax" size="4" value="{{ f.qmax|default_if_none:'' }}"></span></label>
 <label class="f">Ora del giorno<span><input name="ora_da" size="2" value="{{ f.ora_da|default_if_none:'' }}"> – <input name="ora_a" size="2" value="{{ f.ora_a|default_if_none:'' }}"></span></label>
@@ -30,5 +31,8 @@
 {% for x in c.sport %}<tr><td class="l">{{ x.nome }}</td><td>{{ x.n|intero }}</td><td class="{{ x.unita|segno }}">{{ x.unita|num }}</td><td>{{ x.resa|pct }}</td></tr>{% endfor %}</table></div>
 <h3 style="margin-top:12px">Per mercato</h3><div class="tab"><table><tr><th class="l">Mercato</th><th>Ordini</th><th>Unità</th><th>Resa</th></tr>
 {% for x in c.mercati %}<tr><td class="l">{{ x.nome }}</td><td>{{ x.n|intero }}</td><td class="{{ x.unita|segno }}">{{ x.unita|num }}</td><td>{{ x.resa|pct }}</td></tr>{% endfor %}</table></div></div>
-</div></div></div>
+</div>
+<div class="card"><h3>Matrice sulla carta</h3><p class="sub">scegli righe e colonne · ordini regolati sulla carta</p>{% include "valuebet/pannello/_matrice.html" with m=m %}</div>
+<div class="card"><h3>Sport × fascia di quota</h3>{% include "valuebet/pannello/_matrice.html" with m=m2 %}</div>
+</div></div>
 {% endblock %}

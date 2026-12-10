@@ -89,7 +89,7 @@ class Accesso(TestCase):
         self.client.login(username='capo', password='pw-lunga-123')
         self.assertEqual(self.client.get('/valuebet/').status_code, 200)
         self.assertEqual(self.client.get('/valuebet/dati/stato/').status_code, 200)
-        self.assertIn('attivalo una volta', self.client.get('/valuebet/comandi/').content.decode())
+        self.assertNotIn('attivalo una volta', self.client.get('/valuebet/comandi/').content.decode())
         from .models import Comando
         self.client.post('/valuebet/comandi/', {'tipo': 'puntate_ferma', 'codice': '123456'})
         self.assertEqual(Comando.objects.count(), 0)
@@ -216,6 +216,48 @@ class Pannello(TestCase):
         r = self.client.get('/valuebet/strategie/?g=pm-s&s=EV+Alpha')
         self.assertEqual(r.status_code, 200)
         self.assertIn('fascia della fortuna', r.content.decode())
+
+    def test_analisi_delle_giocate(self):
+        r = self.client.get('/valuebet/giocate/analisi/?g=pm-s&p=tutto&r=mercato&c=quota')
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn('1X2', html)
+        self.assertIn('1,8–2,1', html)               # quota 1,8: fascia da 1,8 compreso
+        self.assertIn('Per strategia', html)
+        r = self.client.get('/valuebet/giocate/analisi/?g=pm-s&p=tutto&qmin=2')
+        self.assertIn('Nessuna giocata chiusa', r.content.decode())
+
+    def test_matrice_somma_le_celle(self):
+        from . import conti
+        righe = [{'chiusa': True, 'unita': u, 'sport': s, 'quota': q} for u, s, q in
+                 [(1.0, 'CAL', 1.9), (-1.0, 'CAL', 1.9), (0.5, 'BAS', 3.0), (2.0, 'BAS', 1.2)]]
+        m = conti.matrice(righe, 'sport', 'quota')
+        self.assertEqual(m['tot']['n'], 4)
+        self.assertAlmostEqual(m['tot']['unita'], 2.5)
+        self.assertEqual([x['nome'] for x in m['righe']], ['Calcio', 'Basket'])
+        cal = m['righe'][0]
+        self.assertEqual(cal['celle'][m['colonne'].index('1,8–2,1')]['n'], 2)
+        self.assertEqual(conti.nome_mercato('Total \u00b7 Over 2.5'), 'Under/Over')
+        self.assertEqual(conti.nome_mercato('Esito finale 1T \u00b7 1'), '1X2 1° tempo')
+
+    def test_tutte_le_strategie_con_i_loro_ordini(self):
+        from . import magazzino
+        from .models import Strategia
+        Strategia.objects.create(nome='ag-senza-giocate', titolo='Strategia senza giocate')
+        Strategia.objects.create(nome='ag-vecchia', titolo='Strategia ritirata', stato='ritirata')
+        righe = [{'strategia': 'ag-senza-giocate', 'ordine': 'c0'}, {'strategia': 'ag-senza-giocate', 'ordine': 'c1'}]
+        magazzino.scrivi('strategia_ordine', righe)
+        magazzino.scrivi('strategia_ordine', righe)          # due volte: nessun doppione
+        r = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto')
+        html = r.content.decode()
+        self.assertIn('Strategia senza giocate', html)
+        self.assertNotIn('Strategia ritirata', html)
+        self.assertIn('Strategia ritirata', self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&tutte=1').content.decode())
+        r = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-senza-giocate&vista=ordini')
+        html = r.content.decode()
+        self.assertIn('Ordini (2)', html)
+        self.assertIn('−0,5', html)                           # carta: +0,5 − 1,0
+        self.assertIn('Matrice sulla carta', html)
 
     def test_backtest_solo_carta_del_gruppo(self):
         r = self.client.get('/valuebet/backtest/?g=pm-s')

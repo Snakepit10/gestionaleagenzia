@@ -2,36 +2,58 @@
 {% block titolo %}Strategie{% endblock %}
 {% block corpo %}{% with titolo="Strategie" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
 <div class="grid gl">
-<div class="card"><h3>Strategie · {{ gruppo_nome }}</h3><p class="sub">con giocate vere nel periodo</p>
-{% for x in elenco %}<a class="sl {% if x.scelta %}on{% endif %}" href="{{ x.link }}"><span>{{ x.titolo|default:x.nome|truncatechars:34 }}{% if x.autorizzata %} <span class="pill ok">attiva</span>{% endif %}</span>
-<small>{{ x.chiuse }} · <span class="{{ x.unita|segno }}">{{ x.unita|num }} u</span></small></a>
-{% empty %}<p class="info">Nessuna strategia con giocate in questo gruppo e periodo.</p>{% endfor %}</div>
-{% if scelta %}<div class="col" style="gap:0">
-<div class="kpi k5">
+<div class="card"><h3>Strategie</h3><p class="sub">{{ gruppo_nome }} · vere = giocate sul conto · carta = ordini regolati alla quota chiesta</p>
+{% for x in elenco %}<a class="sl {% if x.scelta %}on{% endif %}" href="{{ x.link }}" style="display:block">
+<span style="display:flex;justify-content:space-between;gap:6px"><span>{{ x.titolo|truncatechars:36 }}</span>
+<span>{% if x.autorizzata %}<span class="pill ok">attiva</span>{% elif x.stato == 'ritirata' %}<span class="pill">ritirata</span>{% endif %}</span></span>
+<small style="display:block;margin-top:3px">vere {{ x.r.chiuse }} · <span class="{{ x.r.unita|segno }}">{{ x.r.unita|num }} u</span> &nbsp;|&nbsp; carta {{ x.carta_n|intero }} · <span class="{{ x.carta_resa|segno }}">{{ x.carta_resa|pct }}</span></small></a>
+{% empty %}<p class="info">Nessuna strategia nel registro.</p>{% endfor %}
+<p style="margin:10px 0 0"><a class="chip" href="{{ link_ritirate }}">{% if anche_ritirate %}Nascondi le ritirate{% else %}Mostra anche le {{ ritirate }} ritirate{% endif %}</a></p></div>
+{% if scelta and info %}<div class="col" style="gap:0">
+<div class="card" style="margin-bottom:14px"><h3>{{ info.titolo }}</h3>
+<p class="sub">{{ info.nome }} · {{ info.stato }} · registrata {{ info.registrata }}{% if info.genitore %} · madre {{ info.genitore }}{% endif %}</p>
+{% if info.condizione %}<p style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:6px 0 0;word-break:break-word">{{ info.condizione }}</p>{% endif %}
+{% if info.pc %}<p class="sub" style="margin-top:8px">Conto del PC (tutti i gruppi, dalla registrazione): {{ info.pc.giocate|intero }} ordini · stima realistica <span class="{{ info.pc.roi_scudo|segno }}">{{ info.pc.roi_scudo|pct100 }}</span> su {{ info.pc.giocate_scudo|num0:0 }} accettate attese · z {{ info.pc.z_scudo|num }} · {{ info.pc.verdetto }}</p>{% endif %}</div>
+<div class="kpi">
 <div class="k"><p>Unità vere</p><b class="{{ r.unita|segno }}">{{ r.unita|num }}</b><small>{{ r.chiuse }} giocate chiuse</small></div>
-<div class="k"><p>Resa</p><b class="{{ r.resa|segno }}">{{ r.resa|pct }}</b><small>{{ r.vinte }} vinte · {{ r.perse }} perse</small></div>
+<div class="k"><p>Resa vera</p><b class="{{ r.resa|segno }}">{{ r.resa|pct }}</b><small>{{ r.vinte }} vinte · {{ r.perse }} perse</small></div>
 <div class="k"><p>CLV medio</p><b class="{{ r.clv|segno }}">{{ r.clv|pct }}</b><small>{{ r.clv_n }} misurate</small></div>
-<div class="k"><p>Calo massimo</p><b>{{ r.calo|num }} u</b><small>dal punto più alto</small></div>
-<div class="k"><p>Stato</p><b style="font-size:16px">{% if info.autorizzata %}<span class="pill ok">autorizzata</span>{% else %}<span class="pill at">non autorizzata</span>{% endif %}</b><small>{{ info.stato|default:"" }}</small></div>
+<div class="k"><p>Ordini sulla carta</p><b>{{ cc.n|intero }}</b><small>regolati · {{ n_ordini|intero }} ordini in tutto</small></div>
+<div class="k"><p>Resa sulla carta</p><b class="{{ cc.resa|segno }}">{{ cc.resa|pct }}</b><small>{{ cc.unita|num }} u</small></div>
+<div class="k"><p>Due metà (carta)</p><b style="font-size:16px"><span class="{{ cc.prima|segno }}">{{ cc.prima|pct }}</span> · <span class="{{ cc.seconda|segno }}">{{ cc.seconda|pct }}</span></b><small>{% if cc.prima is not None and cc.seconda is not None %}{% if cc.prima > 0 and cc.seconda > 0 or cc.prima < 0 and cc.seconda < 0 %}d'accordo{% else %}non d'accordo{% endif %}{% endif %}</small></div>
 </div>
-<div class="grid g2">
-<div class="card"><h3>Andamento in unità e fascia della fortuna</h3><p class="sub">{{ info.titolo|default:scelta }} · fascia ±2σ calcolata con le quote vere</p>
-<div class="lg"><span><i style="background:#e76624"></i>unità vere</span><span><i style="background:#878787"></i>attese dal CLV</span><span><i style="background:#878787;opacity:.4;height:8px"></i>fascia della fortuna</span></div>
-{{ graf_fortuna|safe }}
-<p class="sub" style="margin-top:8px;color:#d8d8d8">{% if ff.dentro %}Dentro la fascia: il risultato può essere fortuna o sfortuna.{% else %}Fuori dalla fascia: difficile che sia solo caso.{% endif %}
-{% if ff.clv_medio is not None %} Il CLV medio è {{ ff.clv_medio|pct }}: {% if ff.clv_medio > 0 %}il prezzo preso batte la chiusura di Pinnacle.{% else %}il prezzo preso è peggiore della chiusura di Pinnacle.{% endif %}{% endif %}</p></div>
-<div class="card"><h3>Vinte contro attese</h3><p class="sub">per fascia di probabilità della NVP di chiusura</p>{{ graf_calib|safe }}</div></div>
+<div class="grid g2e">
+<div class="card"><h3>Giocate vere: unità e fascia della fortuna</h3><p class="sub">fascia ±2σ con le quote vere</p>
+{% if graf_fortuna %}<div class="lg"><span><i style="background:#e76624"></i>unità vere</span><span><i style="background:#878787"></i>attese dal CLV</span></div>{{ graf_fortuna|safe }}
+<p class="sub" style="margin-top:8px;color:#d8d8d8">{% if ff.dentro %}Dentro la fascia: può essere fortuna o sfortuna.{% else %}Fuori dalla fascia: difficile che sia solo caso.{% endif %}</p>
+{% else %}<p class="info">Nessuna giocata vera chiusa in questo gruppo e periodo.</p>{% endif %}</div>
+<div class="card"><h3>Sulla carta: unità giorno per giorno</h3><p class="sub">tutti gli ordini della strategia alla quota chiesta · calo massimo {{ cc.calo|num }} u</p>
+{% if graf_carta %}{{ graf_carta|safe }}{% else %}<p class="info">Nessun ordine sulla carta regolato.</p>{% endif %}</div>
+</div>
 <div class="grid g3">
-<div class="card"><h3>Campione verso il verdetto</h3>
+<div class="card"><h3>Campione verso il verdetto</h3><p class="sub">giocate vere</p>
 <div class="row"><span>Giocate</span><div class="b8"><div style="width:{{ campione.g_pct }}%;background:#338ced"></div></div><span>{{ campione.giocate }}/300</span></div>
 <div class="row"><span>Partite</span><div class="b8"><div style="width:{{ campione.p_pct }}%;background:#338ced"></div></div><span>{{ campione.partite }}/60</span></div>
 <div class="row"><span>Con CLV</span><div class="b8"><div style="width:{{ campione.clv_pct }}%;background:#878787"></div></div><span>{{ campione.clv_pct|floatformat:0 }}%</span></div></div>
-<div class="card"><h3>Dove si perdono</h3><p class="sub">ordini veri → tentati → accettati da Goldbet</p>
+<div class="card"><h3>Dove si perdono</h3><p class="sub">ordini della strategia nel periodo → tentati sul conto → accettati</p>
 {% for n, v, frac in imbuto %}<div class="row"><span>{{ n }}</span><div class="b8"><div style="width:{{ frac|larghezza }}%;background:{% if forloop.last %}#338ced{% else %}#878787{% endif %}"></div></div><span>{{ v|intero }}</span></div>{% endfor %}</div>
-<div class="card"><h3>Mappa dei mercati</h3><p class="sub">resa per sport × fascia di quota</p><div class="tab"><table class="hm">
-<tr><th></th>{% for f in mappa.fasce %}<th>{{ f }}</th>{% endfor %}</tr>
-{% for r in mappa.righe %}<tr><td style="text-align:left;border:0">{{ r.sport }}</td>{% for c in r.celle %}
-{% if c.resa is None %}<td style="background:#202020;color:#555">—</td>{% else %}<td title="{{ c.n }} giocate" style="background:{% if c.resa > 0 %}rgba(76,208,125,.35){% else %}rgba(255,123,123,.35){% endif %}">{{ c.resa|pct:0 }}<br><small>{{ c.n }}</small></td>{% endif %}
-{% endfor %}</tr>{% endfor %}</table></div></div>
-</div></div>{% endif %}</div>
+<div class="card"><h3>Vinte contro attese</h3><p class="sub">giocate vere, per probabilità della NVP di chiusura</p>{{ graf_calib|safe }}</div></div>
+<div class="card" style="margin-bottom:14px"><h3>Matrice delle giocate vere</h3>{% include "valuebet/pannello/_matrice.html" with m=m_vere %}</div>
+<div class="card" style="margin-bottom:14px"><h3>Matrice sulla carta</h3><p class="sub">tutti gli ordini della strategia, regolati alla quota chiesta</p>{% include "valuebet/pannello/_matrice.html" with m=m_carta %}</div>
+<div class="card"><div class="bar" style="margin-bottom:8px"><div class="seg">
+{% if vista == 'giocate' %}<span class="on">Giocate vere ({{ n_giocate }})</span><a href="{{ link_ordini }}">Ordini ({{ n_ordini }})</a>{% else %}<a href="{{ link_giocate }}">Giocate vere ({{ n_giocate }})</a><span class="on">Ordini ({{ n_ordini }})</span>{% endif %}</div>
+<span class="info">{% if vista == 'ordini' %}tutti gli ordini che rientrano nella condizione, veri e sulla carta{% else %}giocate accettate da Goldbet{% endif %}</span></div>
+{% if vista == 'giocate' %}{% include "valuebet/pannello/_righe.html" with elenco=elenco_g %}
+{% else %}<div class="tab"><table>
+<tr><th class="l">Quando</th><th class="l">Partita</th><th>Quota</th><th class="l">Ordine</th><th>Carta</th><th>Unità</th><th>CLV</th></tr>
+{% for o in elenco_o %}<tr><td class="l">{{ o.quando }}</td>
+<td class="l w"><span class="dot" style="background:{{ o.colore }}"></span>{{ o.evento|truncatechars:48 }}<br><small style="color:#878787">{{ o.etichetta }} · {{ o.sport_nome }} · {{ o.mercato_nome }}{% if o.pct_surebet is not None %} · surebet {{ o.pct_surebet|num0:1 }}%{% endif %}</small></td>
+<td>{{ o.quota|num0 }}</td>
+<td class="l"><span class="pill {% if o.giocata %}ok{% elif o.tentativi %}ko{% elif o.modalita == 'reale' %}at{% endif %}">{% if o.giocata %}giocata{% elif o.tentativi %}tentata, non presa{% elif o.modalita == 'reale' %}vera, non tentata{% else %}carta{% endif %}</span>
+{% if o.motivo_chiusura and not o.giocata and o.motivo_chiusura|slice:':11' != 'simulazione' %}<br><small style="color:#878787">{{ o.motivo_chiusura|truncatechars:60 }}</small>{% endif %}</td>
+<td><span class="pill {% if o.esito_carta == 'W' or o.esito_carta == 'HW' %}ok{% elif o.esito_carta == 'L' or o.esito_carta == 'HL' %}ko{% else %}at{% endif %}">{{ o.esito_nome }}</span></td>
+<td class="{{ o.unita|segno }}">{% if o.unita is not None %}{{ o.unita|num:2 }}{% endif %}</td><td>{{ o.clv|pct100 }}</td></tr>
+{% empty %}<tr><td class="l" colspan="7">Nessun ordine in questo gruppo e periodo. Gli ordini delle strategie arrivano dal PC con il magazzino.</td></tr>{% endfor %}</table></div>{% endif %}
+{% if altre %}<p style="margin:10px 0 0"><a class="btn2" href="{{ link_altre }}">Mostra altre</a></p>{% endif %}</div>
+</div>{% endif %}</div>
 {% endblock %}

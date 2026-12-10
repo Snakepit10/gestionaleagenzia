@@ -1,0 +1,35 @@
+{% extends "valuebet/pannello/base.html" %}{% load vb %}
+{% block titolo %}Analisi delle giocate{% endblock %}
+{% block corpo %}{% with titolo="Giocate" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
+<div class="bar"><div class="seg"><a href="{{ link_riepilogo }}">Riepilogo</a><a href="{{ link_lista }}">Lista</a><span class="on">Analisi</span></div>
+<span class="info">{{ gruppo_nome }} · {{ periodo.etichetta }} · solo giocate vere</span></div>
+<form class="bar chips" method="get">
+{% for k, v in nascosti %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<select name="servizio"><option value="">Tutti i servizi</option>{% for k, n in servizi %}<option value="{{ k }}" {% if filtri.servizio == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+<select name="strategia"><option value="">Ogni strategia</option>{% for s in strategie %}<option {% if filtri.strategia == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+<select name="sport"><option value="">Ogni sport</option>{% for k, n in sport %}<option value="{{ k }}" {% if filtri.sport == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+<select name="mercato"><option value="">Ogni mercato</option>{% for s in mercati %}<option {% if filtri.mercato == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+<input name="qmin" size="4" value="{{ filtri.qmin|default_if_none:'' }}" placeholder="quota da"><input name="qmax" size="4" value="{{ filtri.qmax|default_if_none:'' }}" placeholder="quota a">
+<button class="btn2" type="submit">Filtra</button>{% if filtrato %}<a class="chip" href="{{ link_pulito }}">Togli filtri</a>{% endif %}</form>
+<div class="kpi">
+<div class="k"><p>Giocate chiuse</p><b>{{ r.chiuse|intero }}</b><small>{{ r.vinte }} vinte · {{ r.perse }} perse</small></div>
+<div class="k"><p>Unità</p><b class="{{ r.unita|segno }}">{{ r.unita|num }}</b><small>1 u = importo della giocata</small></div>
+<div class="k"><p>Resa a giocata</p><b class="{{ r.resa|segno }}">{{ r.resa|pct }}</b><small>quota media {{ r.quota_media|num0 }}</small></div>
+<div class="k"><p>CLV medio</p><b class="{{ r.clv|segno }}">{{ r.clv|pct }}</b><small>{{ r.clv_n }} misurate</small></div>
+<div class="k"><p>Calo massimo</p><b>{{ r.calo|num }} u</b><small>dal punto più alto</small></div>
+<div class="k"><p>Partite</p><b>{{ c.partite|intero }}</b><small>in attesa {{ r.attesa }}</small></div>
+</div>
+<div class="card" style="margin-bottom:14px"><h3>Matrice</h3><p class="sub">scegli righe e colonne · giocate vere chiuse</p>{% include "valuebet/pannello/_matrice.html" with m=m %}</div>
+<div class="card" style="margin-bottom:14px"><h3>Sport × fascia di quota</h3>{% include "valuebet/pannello/_matrice.html" with m=m2 %}</div>
+<div class="grid g2e">
+{% include "valuebet/pannello/_tabella_dim.html" with titolo="Per mercato" t=per_mercato %}
+{% include "valuebet/pannello/_tabella_dim.html" with titolo="Per strategia" t=per_strategia %}
+{% include "valuebet/pannello/_tabella_dim.html" with titolo="Per servizio" t=per_servizio %}
+{% include "valuebet/pannello/_tabella_dim.html" with titolo="Per fascia di quota" t=per_quota %}
+{% include "valuebet/pannello/_tabella_dim.html" with titolo="Per lega" t=per_lega %}
+{% include "valuebet/pannello/_tabella_dim.html" with titolo="Per CLV alla chiusura" t=per_clv %}
+{% include "valuebet/pannello/_tabella_dim.html" with titolo="Per ora del giorno" t=per_ora %}
+{% include "valuebet/pannello/_tabella_dim.html" with titolo="Per giorno della settimana" t=per_giorno %}
+</div>
+<p class="note">Numeri sul passato: indicano dove guardare, non confermano. Con tante celle qualche numero buono esce per caso.</p>
+{% endblock %}

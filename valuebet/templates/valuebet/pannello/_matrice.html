@@ -1,0 +1,11 @@
+{% load vb %}<form class="mx" method="get">{% for k, v in m.nascosti %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<label>Righe <select name="{{ m.pr }}" onchange="this.form.submit()">{% for k, n in m.scelte %}<option value="{{ k }}" {% if k == m.dr %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<label>Colonne <select name="{{ m.pc }}" onchange="this.form.submit()">{% for k, n in m.scelte %}<option value="{{ k }}" {% if k == m.dc %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<noscript><button class="btn2" type="submit">Mostra</button></noscript></form>
+{% if m.tot.n %}<div class="tab"><table class="hm">
+<tr><th class="l">{{ m.nome_r }}</th>{% for c in m.colonne %}<th>{{ c }}</th>{% endfor %}<th>Totale</th></tr>
+{% for r in m.righe %}<tr><td class="l">{{ r.nome|truncatechars:30 }}</td>{% for c in r.celle %}{% include "valuebet/pannello/_cella.html" with c=c tot=0 %}{% endfor %}{% include "valuebet/pannello/_cella.html" with c=r.tot tot=1 %}</tr>{% endfor %}
+<tr><td class="l"><b>Totale</b></td>{% for c in m.tot_col %}{% include "valuebet/pannello/_cella.html" with c=c tot=0 %}{% endfor %}{% include "valuebet/pannello/_cella.html" with c=m.tot tot=1 %}</tr>
+</table></div>
+<p class="sub" style="margin-top:6px">Resa a giocata in unità; sotto, quante. In grassetto le celle con |z| da 2 in su, sbiadite quelle sotto 20.{% if m.altre_righe or m.altre_col %} Non mostrate le {% if m.altre_righe %}{{ m.altre_righe }} righe{% endif %}{% if m.altre_righe and m.altre_col %} e {% endif %}{% if m.altre_col %}{{ m.altre_col }} colonne{% endif %} con meno giocate (restano nei totali).{% endif %}</p>
+{% else %}<p class="info">Nessuna giocata chiusa con questi filtri.</p>{% endif %}

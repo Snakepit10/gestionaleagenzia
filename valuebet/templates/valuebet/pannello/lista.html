@@ -1,7 +1,7 @@
 {% extends "valuebet/pannello/base.html" %}{% load vb %}
 {% block titolo %}Lista giocate{% endblock %}
 {% block corpo %}{% with titolo="Giocate" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
-<div class="bar"><div class="seg"><a href="{{ link_riepilogo }}">Riepilogo</a><span class="on">Lista</span></div>
+<div class="bar"><div class="seg"><a href="{{ link_riepilogo }}">Riepilogo</a><span class="on">Lista</span><a href="{{ link_analisi }}">Analisi</a></div>
 <span class="info">{{ gruppo_nome }} · {{ periodo.etichetta }} · solo giocate vere</span></div>
 <div class="kpi">
 <div class="k"><p>Giocate</p><b>{{ r.giocate|intero }}</b></div><div class="k"><p>Vinte</p><b class="pos">{{ r.vinte }}</b></div>

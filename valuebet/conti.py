@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone as tz
 from zoneinfo import ZoneInfo
 
-from .models import Giocata, Ordine, Segnale, Strategia, Tentativo
+from .models import Giocata, Istantanea, Ordine, Segnale, Strategia, StrategiaOrdine, Tentativo
 
 ROMA = ZoneInfo('Europe/Rome')
 GRUPPI = {
@@ -27,11 +27,18 @@ GRUPPO_BASE = 'pm-s'
 PERIODI = {'oggi': 'Oggi', 'ieri': 'Ieri', '7': '7 giorni', '30': '30 giorni', 'mese': 'Questo mese', 'tutto': 'Tutto'}
 SPORT = {'CAL': 'Calcio', 'BAS': 'Basket', 'TEN': 'Tennis', 'VOL': 'Pallavolo', 'HOC': 'Hockey', 'FTA': 'Football americano'}
 MERCATI = {'OU': 'Under/Over', 'F': 'Handicap', 'ML': 'Testa a testa', '1X2': '1X2', 'DC': 'Doppia chance',
-           'DNB': 'Draw no bet', 'EH': 'Handicap europeo', 'GG': 'Gol/No gol'}
+           'DNB': 'Draw no bet', 'EH': 'Handicap europeo', 'GG': 'Gol/No gol', 'SET_F': 'Handicap set',
+           'SET_OU': 'Set totali U/O', '134': 'Set totali U/O', 'multipla': 'Multipla'}
+# i servizi di Pinnacle Terminal scrivono il mercato a parole («Total · Over 2.5»): l'ordine conta (il più lungo prima)
+MERCATI_TESTO = [('under/over angoli', 'Angoli U/O'), ('1x2 + under/over', '1X2 + U/O'), ('handicap a tre esiti', 'Handicap europeo'),
+                 ('esito finale', '1X2'), ('team total', 'Totale squadra'), ('under/over', 'Under/Over'), ('totals', 'Under/Over'),
+                 ('total', 'Under/Over'), ('moneyline', 'Testa a testa'), ('spread', 'Handicap'), ('handicap', 'Handicap'),
+                 ('doppia chance', 'Doppia chance'), ('draw no bet', 'Draw no bet'), ('gg/ng', 'Gol/No gol')]
 ESITI = {'W': 'vinta', 'L': 'persa', 'P': 'rimborsata', 'HW': 'mezza vinta', 'HL': 'mezza persa'}
 VINTE, PERSE = {'W', 'HW'}, {'L', 'HL'}
 CAMPIONE_GIOCATE, CAMPIONE_PARTITE = 300, 60
-FASCE_QUOTA = [(0, 1.6, '<1,6'), (1.6, 2.0, '1,6–2'), (2.0, 3.0, '2–3'), (3.0, 1e9, '>3')]
+FASCE_QUOTA = [(0, 1.5, '<1,5'), (1.5, 1.8, '1,5–1,8'), (1.8, 2.1, '1,8–2,1'), (2.1, 2.6, '2,1–2,6'), (2.6, 3.5, '2,6–3,5'),
+               (3.5, 1e9, '≥3,5')]
 
 
 def nome_sport(s):
@@ -41,6 +48,13 @@ def nome_sport(s):
 def nome_mercato(m):
     if not m:
         return '—'
+    if '\u00b7' in m:
+        testa = m.split('\u00b7')[0].strip()
+        basso = testa.lower()
+        for k, v in MERCATI_TESTO:
+            if basso.startswith(k):
+                return v + (' 1° tempo' if basso.endswith(' 1t') else '')
+        return testa
     testa = m.split('-')[0]
     return MERCATI.get(testa, testa)
 
@@ -125,13 +139,13 @@ def giocate(g: str, p: Periodo, filtri: dict | None = None) -> list[dict]:
         qs = qs.filter(piazzata_ms__lt=p.al_ms)
     righe = [dict(zip(CAMPI_G, r)) for r in qs.order_by('piazzata_ms').values_list(*CAMPI_G)]
     seg = {s[0]: s[1:] for s in Segnale.objects.filter(chiave__in={r['chiave'] for r in righe})
-           .values_list('chiave', 'evento', 'sport', 'mercato', 'lega', 'sharp', 'pin_limite')}
+           .values_list('chiave', 'evento', 'sport', 'mercato', 'lega', 'sharp', 'pin_limite', 'pct_surebet')}
     ordn = {o[0]: o[1:] for o in Ordine.objects.filter(ordine__in={r['ordine'] for r in righe})
             .values_list('ordine', 'clv_chiusura', 'nvp_chiusura', 'limite_chiusura')}
     for r in righe:
-        ev, sp, me, lega, sharp, lim = seg.get(r['chiave'], ('', '', '', '', '', None))
+        ev, sp, me, lega, sharp, lim, sb = seg.get(r['chiave'], ('', '', '', '', '', None, None))
         clv, nvp, limc = ordn.get(r['ordine'], (None, None, None))
-        r.update(evento=ev or r['chiave'], sport=sp, mercato=me, lega=lega, sharp=sharp, limite=lim,
+        r.update(evento=ev or r['chiave'], sport=sp, mercato=me, lega=lega, sharp=sharp, limite=lim, pct_surebet=sb, t_ms=r['piazzata_ms'],
                  clv=clv, nvp=nvp, limite_chiusura=limc, chiusa=r['unita'] is not None and bool(r['esito']))
     f = filtri or {}
     if f.get('servizio'):
@@ -143,6 +157,12 @@ def giocate(g: str, p: Periodo, filtri: dict | None = None) -> list[dict]:
     if f.get('esito'):
         e = f['esito']
         righe = [r for r in righe if (e == 'attesa' and not r['chiusa']) or r['esito'] == e]
+    if f.get('mercato'):
+        righe = [r for r in righe if nome_mercato(r['mercato']) == f['mercato']]
+    if f.get('qmin') is not None:
+        righe = [r for r in righe if r['quota'] is not None and r['quota'] >= f['qmin']]
+    if f.get('qmax') is not None:
+        righe = [r for r in righe if r['quota'] is not None and r['quota'] <= f['qmax']]
     if f.get('cerca'):
         c = f['cerca'].lower()
         righe = [r for r in righe if c in (r['evento'] or '').lower()]
@@ -268,32 +288,109 @@ def calibrazione(righe) -> list[tuple]:
     return [(f[1] / f[0] * 100, f[2] / f[0] * 100, f[0]) for _, f in sorted(fasce.items()) if f[0] >= 5]
 
 
-def imbuto(nome: str, righe) -> list[tuple]:
-    ordini = Ordine.objects.filter(strategia_autorizzata=nome, modalita='reale').count()
-    tentati = Tentativo.objects.filter(strategia=nome).exclude(cliente__endswith='a-secco').values('ordine').distinct().count()
-    accettate = len(righe)
-    base = max(ordini, tentati, accettate, 1)
-    passi = [('Ordini veri', ordini), ('Tentati', tentati), ('Accettati', accettate)]
-    return [(n, v, v / base) for n, v in passi if v or n == 'Accettati']
+def imbuto(ordini: list[dict], righe) -> list[tuple]:
+    """Ordini della strategia → tentati sul conto (anche gli ordini simulati che l'esecutore ha giocato perché la
+    strategia era autorizzata) → accettati da Goldbet."""
+    tentati = sum(bool(o['tentativi']) or o['giocata'] for o in ordini)
+    accettate = max(sum(o['giocata'] for o in ordini), 0)
+    base = max(len(ordini), 1)
+    return [('Ordini', len(ordini), len(ordini) / base), ('Tentati', tentati, tentati / base),
+            ('Accettati', accettate, accettate / base)]
+
+
+# ---------------------------------------------------------------- matrici (giocate vere e carta, mai insieme)
+GIORNI_SETT = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom']
+FASCE_ORA = ['00–06', '06–12', '12–18', '18–24']
+FASCE_CLV = ['< −5%', '−5% / 0', '0 / +5%', '≥ +5%', 'senza CLV']
+FASCE_SUREBET = ['< 0,5%', '0,5–1%', '1–2%', '2–4%', '≥ 4%', '—']
+
+
+def _fascia(v, soglie, nomi):
+    if v is None:
+        return nomi[-1]
+    for s_, n in zip(soglie, nomi):
+        if v < s_:
+            return n
+    return nomi[len(soglie)]
+
+
+def _servizio(r):
+    from .grafici import servizio
+    return servizio(r.get('servizio') or '')[0]
+
+
+def _ms_roma(r):
+    return datetime.fromtimestamp((r.get('t_ms') or 0) / 1000, ROMA)
+
+
+# chiave -> (nome, funzione, ordine fisso o None)
+DIMENSIONI = {
+    'sport': ('Sport', lambda r: nome_sport(r.get('sport')), None),
+    'mercato': ('Mercato', lambda r: nome_mercato(r.get('mercato')), None),
+    'quota': ('Fascia di quota', lambda r: fascia_quota(r.get('quota')), [f[2] for f in FASCE_QUOTA] + ['—']),
+    'servizio': ('Servizio', _servizio, None),
+    'strategia': ('Strategia', lambda r: r.get('strategia') or '—', None),
+    'lega': ('Lega', lambda r: r.get('lega') or '—', None),
+    'sharp': ('Sharp', lambda r: r.get('sharp') or '—', None),
+    'surebet': ('Surebet % al segnale', lambda r: _fascia(r.get('pct_surebet'), [0.5, 1, 2, 4], FASCE_SUREBET), FASCE_SUREBET),
+    'clv': ('CLV alla chiusura', lambda r: _fascia(None if r.get('clv') is None else r['clv'] * 100, [-5, 0, 5], FASCE_CLV), FASCE_CLV),
+    'ora': ('Ora del giorno', lambda r: FASCE_ORA[_ms_roma(r).hour // 6], FASCE_ORA),
+    'giorno': ('Giorno della settimana', lambda r: GIORNI_SETT[_ms_roma(r).weekday()], GIORNI_SETT),
+}
+DIM_GIOCATE = ['sport', 'mercato', 'quota', 'servizio', 'strategia', 'lega', 'sharp', 'surebet', 'clv', 'ora', 'giorno']
+DIM_CARTA = ['sport', 'mercato', 'quota', 'servizio', 'lega', 'sharp', 'surebet', 'clv', 'ora', 'giorno']
+
+
+def dimensione(chiave, ammesse, base):
+    return chiave if chiave in ammesse else base
+
+
+def _cella(v):
+    n, u, u2 = v
+    return {'n': n, 'unita': u, 'resa': (u / n * 100) if n else None, 'z': (u / math.sqrt(u2)) if u2 > 0 else None}
+
+
+def _ordina(dim, conta):
+    fisso = DIMENSIONI[dim][2]
+    if fisso:
+        return [k for k in fisso if k in conta]
+    return sorted(conta, key=lambda k: -conta[k][0])
+
+
+def matrice(righe, dr: str, dc: str, max_righe=20, max_col=9) -> dict:
+    """Resa (unità / giocate) per ogni coppia di valori di due dimensioni, con i totali. Solo righe chiuse.
+    z per cella = Σu / √Σu² (le giocate della cella prese come indipendenti: indicazione, non verdetto)."""
+    fr, fc = DIMENSIONI[dr][1], DIMENSIONI[dc][1]
+    celle, tr, tc = (defaultdict(lambda: [0, 0.0, 0.0]) for _ in range(3))
+    tot = [0, 0.0, 0.0]
+    for r in righe:
+        if not r.get('chiusa') or r.get('unita') is None:
+            continue
+        a, b, u = fr(r), fc(r), r['unita']
+        for x in (celle[(a, b)], tr[a], tc[b], tot):
+            x[0] += 1
+            x[1] += u
+            x[2] += u * u
+    rk, ck = _ordina(dr, tr), _ordina(dc, tc)
+    return {'dr': dr, 'dc': dc, 'nome_r': DIMENSIONI[dr][0], 'nome_c': DIMENSIONI[dc][0],
+            'colonne': ck[:max_col], 'altre_col': max(len(ck) - max_col, 0), 'altre_righe': max(len(rk) - max_righe, 0),
+            'righe': [{'nome': a, 'celle': [_cella(celle.get((a, b), (0, 0.0, 0.0))) for b in ck[:max_col]], 'tot': _cella(tr[a])}
+                      for a in rk[:max_righe]],
+            'tot_col': [_cella(tc[b]) for b in ck[:max_col]], 'tot': _cella(tot)}
+
+
+def per_dimensione(righe, dim: str, massimo=15) -> list[dict]:
+    """Una riga per valore della dimensione, con il riepilogo delle giocate (vinte, unità, resa, CLV)."""
+    f = DIMENSIONI[dim][1]
+    gruppi = defaultdict(list)
+    for r in righe:
+        gruppi[f(r)].append(r)
+    conta = {k: [sum(x['chiusa'] for x in v)] for k, v in gruppi.items()}
+    return [dict(riepilogo(gruppi[k]), nome=k) for k in _ordina(dim, conta)][:massimo]
 
 
 def mappa_mercati(righe) -> dict:
-    celle = defaultdict(lambda: [0, 0.0])
-    for r in righe:
-        if r['chiusa']:
-            c = celle[(r['sport'], fascia_quota(r['quota']))]
-            c[0] += 1
-            c[1] += r['unita']
-    sport = sorted({s for s, _ in celle}, key=lambda s: -sum(v[0] for (x, _), v in celle.items() if x == s))
-    fasce = [f[2] for f in FASCE_QUOTA]
-    righe_out = []
-    for s in sport:
-        cs = []
-        for f in fasce:
-            n, u = celle.get((s, f), (0, 0.0))
-            cs.append({'n': n, 'resa': (u / n * 100) if n else None})
-        righe_out.append({'sport': nome_sport(s), 'celle': cs})
-    return {'fasce': fasce, 'righe': righe_out}
+    return matrice(righe, 'sport', 'quota')
 
 
 def campione(righe) -> dict:
@@ -307,13 +404,17 @@ def campione(righe) -> dict:
 
 # ---------------------------------------------------------------- carta (backtest)
 CAMPI_O = ('ordine', 'chiave', 'creato_ms', 'importo', 'esito_carta', 'profitto_carta', 'quota_chiesta', 'clv_chiusura')
-CAMPI_S = ('chiave', 'modo', 'tipo', 'servizio', 'sport', 'mercato', 'sharp', 'quota_gb', 'pct_surebet', 'edge')
+CAMPI_S = ('chiave', 'modo', 'tipo', 'servizio', 'sport', 'mercato', 'sharp', 'quota_gb', 'pct_surebet', 'edge', 'lega', 'evento')
 
 
-def carta(g: str, p: Periodo, f: dict) -> list[dict]:
-    """Ordini simulati regolati del gruppo (solo carta, mai le giocate vere), con i filtri noti al segnale."""
+def carta(g: str, p: Periodo, f: dict, ordini_di: set | None = None) -> list[dict]:
+    """Ordini regolati sulla carta del gruppo (simulati e veri, tutti alla quota chiesta e a puntata fissa: mai le giocate
+    vere), con i filtri noti al segnale.
+    `ordini_di`: solo questi ordini (quelli di una strategia)."""
     modo, tipo, _ = GRUPPI[g]
-    qs = Ordine.objects.filter(modalita='simulazione', profitto_carta__isnull=False, esito_carta__in=['W', 'L', 'P', 'HW', 'HL'])
+    qs = Ordine.objects.filter(profitto_carta__isnull=False, esito_carta__in=['W', 'L', 'P', 'HW', 'HL'])
+    if ordini_di is not None:
+        qs = qs.filter(ordine__in=ordini_di)
     if p.dal_ms is not None:
         qs = qs.filter(creato_ms__gte=p.dal_ms)
     if p.al_ms is not None:
@@ -331,6 +432,8 @@ def carta(g: str, p: Periodo, f: dict) -> list[dict]:
             continue
         if f.get('sport') and s['sport'] != f['sport']:
             continue
+        if f.get('lega') and s['lega'] != f['lega']:
+            continue
         if f.get('mercato') and nome_mercato(s['mercato']) != f['mercato']:
             continue
         if f.get('sharp') and s['sharp'] != f['sharp']:
@@ -347,7 +450,7 @@ def carta(g: str, p: Periodo, f: dict) -> list[dict]:
             continue
         if f.get('giorni') and t.weekday() not in f['giorni']:
             continue
-        o.update(s, quota=q, unita=o['profitto_carta'] / (o['importo'] or 1))
+        o.update(s, quota=q, unita=o['profitto_carta'] / (o['importo'] or 1), t_ms=o['creato_ms'], chiusa=True, clv=o['clv_chiusura'])
         out.append(o)
     return out
 
@@ -383,3 +486,113 @@ def scelte_carta(g: str) -> dict:
     def distinti(campo): return sorted(x for x in qs.values_list(campo, flat=True).distinct() if x)
     return {'servizi': distinti('servizio'), 'sport': distinti('sport'), 'sharp': distinti('sharp'),
             'mercati': sorted({nome_mercato(m) for m in distinti('mercato')})}
+
+
+# ---------------------------------------------------------------- tutte le strategie (vere, carta, conto del PC)
+def valutazione_pc() -> dict:
+    """I numeri delle strategie calcolati dal PC (stima realistica dopo lo scudo, z, verdetto), dall'ultimo stato mandato
+    dal pannello di casa. Vuoto se non c'è."""
+    import gzip
+    import json
+    i = Istantanea.objects.filter(nome='stato').first()
+    if i is None:
+        return {}
+    try:
+        d = json.loads(gzip.decompress(bytes(i.dati)))
+    except (OSError, ValueError):
+        return {}
+    return {x.get('regola'): x for x in d.get('valutazione') or [] if x.get('regola')}
+
+
+def alias_strategie(nomi) -> dict:
+    """Nome scritto sulla giocata o sul tentativo -> nome nel registro («EV Alpha» -> ag-servizio-ev-alpha)."""
+    fuori = {}
+    for n in set(nomi):
+        st = trova_strategia(n) if n else None
+        fuori[n] = st.nome if st else n
+    return fuori
+
+
+def ordini_del_gruppo(g: str, p: Periodo, nomi=None) -> dict:
+    """strategia -> elenco degli ordini (veri e sulla carta) del gruppo e periodo che rientrano nella sua condizione."""
+    modo, tipo, _ = GRUPPI[g]
+    qs = StrategiaOrdine.objects.all()
+    if nomi is not None:
+        qs = qs.filter(strategia__in=nomi)
+    per = defaultdict(set)
+    for s_, o in qs.values_list('strategia', 'ordine'):
+        per[s_].add(o)
+    tutti = set().union(*per.values()) if per else set()
+    oq = Ordine.objects.filter(ordine__in=tutti)
+    if p.dal_ms is not None:
+        oq = oq.filter(creato_ms__gte=p.dal_ms)
+    if p.al_ms is not None:
+        oq = oq.filter(creato_ms__lt=p.al_ms)
+    info = {o[0]: o for o in oq.values_list('ordine', 'chiave', 'modalita', 'esito_carta', 'profitto_carta', 'importo')}
+    seg = dict(Segnale.objects.filter(chiave__in={x[1] for x in info.values()}).values_list('chiave', 'modo'))
+    def nel_gruppo(o):
+        x = info.get(o)
+        if not x or seg.get(x[1]) != modo:
+            return False
+        return ('multipla' if x[1].startswith('PM|PTM') else 'singola') == tipo
+    return {k: [info[o] for o in v if nel_gruppo(o)] for k, v in per.items()}
+
+
+def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False) -> list[dict]:
+    """Tutte le strategie del registro (le ritirate solo se chieste), ognuna con i conti veri del gruppo, i conti sulla
+    carta dei suoi ordini e il giudizio del PC. Prima le autorizzate, poi per numero di ordini."""
+    qs = Strategia.objects.all() if anche_ritirate else Strategia.objects.exclude(stato='ritirata')
+    alias = alias_strategie(r['strategia'] for r in righe)
+    vere = defaultdict(list)
+    for r in righe:
+        vere[alias.get(r['strategia'], r['strategia'])].append(r)
+    ordini = ordini_del_gruppo(g, p)
+    pc = valutazione_pc()
+    fuori = []
+    for st in qs:
+        oo = ordini.get(st.nome, [])
+        regolati = [o for o in oo if o[4] is not None and o[3] in ('W', 'L', 'P', 'HW', 'HL')]
+        u = sum(o[4] / (o[5] or 1) for o in regolati)
+        v = pc.get(st.nome) or {}
+        fuori.append({'nome': st.nome, 'titolo': st.titolo or st.nome, 'stato': st.stato, 'autorizzata': bool(st.autorizzata_ms),
+                      'condizione': st.condizione, 'genitore': st.genitore, 'registrata': quando(st.registrata_ms),
+                      'r': riepilogo(vere.get(st.nome, [])), 'ordini': len(oo), 'veri': sum(o[2] == 'reale' for o in oo),
+                      'carta_n': len(regolati), 'carta_u': u, 'carta_resa': (u / len(regolati) * 100) if regolati else None,
+                      'pc': v})
+    fuori.sort(key=lambda x: (not x['autorizzata'], x['stato'] == 'ritirata', -(x['ordini'] + x['r']['giocate'])))
+    return fuori
+
+
+def ordini_strategia(nome: str, g: str, p: Periodo) -> list[dict]:
+    """Gli ordini (veri e sulla carta) di una strategia nel gruppo e periodo, con partita, mercato, esito sulla carta,
+    tentativi e giocata. Dal più recente."""
+    modo, tipo, _ = GRUPPI[g]
+    ids = set(StrategiaOrdine.objects.filter(strategia=nome).values_list('ordine', flat=True))
+    qs = Ordine.objects.filter(ordine__in=ids)
+    if p.dal_ms is not None:
+        qs = qs.filter(creato_ms__gte=p.dal_ms)
+    if p.al_ms is not None:
+        qs = qs.filter(creato_ms__lt=p.al_ms)
+    campi = ('ordine', 'chiave', 'modalita', 'stato', 'motivo_chiusura', 'quota_chiesta', 'importo', 'creato_ms', 'esito_carta',
+             'profitto_carta', 'clv_chiusura')
+    righe = [dict(zip(campi, r)) for r in qs.order_by('-creato_ms').values_list(*campi)]
+    seg = {s_[0]: s_[1:] for s_ in Segnale.objects.filter(chiave__in={r['chiave'] for r in righe})
+           .values_list('chiave', 'modo', 'evento', 'sport', 'mercato', 'servizio', 'lega', 'sharp', 'pct_surebet')}
+    tentati = defaultdict(list)
+    ids_o = [r['ordine'] for r in righe]
+    for o, e in Tentativo.objects.filter(ordine__in=ids_o).exclude(cliente__endswith='a-secco').values_list('ordine', 'esito'):
+        tentati[str(o)].append(e)
+    giocate = {str(x) for x in Giocata.objects.filter(ordine__in=ids_o).values_list('ordine', flat=True)}
+    fuori = []
+    for r in righe:
+        s_ = seg.get(r['chiave'])
+        if not s_ or s_[0] != modo or ('multipla' if r['chiave'].startswith('PM|PTM') else 'singola') != tipo:
+            continue
+        _, ev, sp, me, serv, lega, sharp, sb = s_
+        chiusa = r['profitto_carta'] is not None and r['esito_carta'] in ('W', 'L', 'P', 'HW', 'HL')
+        r.update(evento=ev or r['chiave'], sport=sp, mercato=me, servizio=serv, lega=lega, sharp=sharp, pct_surebet=sb,
+                 quota=r['quota_chiesta'], t_ms=r['creato_ms'], chiusa=chiusa, clv=r['clv_chiusura'],
+                 unita=(r['profitto_carta'] / (r['importo'] or 1)) if chiusa else None,
+                 tentativi=tentati.get(str(r['ordine']), []), giocata=str(r['ordine']) in giocate)
+        fuori.append(r)
+    return fuori

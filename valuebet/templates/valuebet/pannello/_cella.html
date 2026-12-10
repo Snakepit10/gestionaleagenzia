@@ -1,0 +1,1 @@
+{% load vb %}{% if not c.n %}<td style="background:#1c1c1c;color:#555">—</td>{% else %}<td title="{{ c.n }} · {{ c.unita|num }} u · z {{ c.z|num }}" style="background:{{ c|sfondo }}{% if tot %};border-left:2px solid #333{% endif %}">{% if c|forte %}<b>{{ c.resa|pct:0 }}</b>{% else %}{{ c.resa|pct:0 }}{% endif %}<br><small>{{ c.n|intero }}</small></td>{% endif %}

@@ -9,7 +9,7 @@ messo nel posto sbagliato). Ogni riga si scrive per chiave naturale: inviata due
 from django.db import transaction
 from django.db.models import Count, Sum
 
-from .models import Gamba, Giocata, Ordine, Segnale, Strategia, StrategiaEvento, Tentativo
+from .models import Gamba, Giocata, Ordine, Segnale, Strategia, StrategiaEvento, StrategiaOrdine, Tentativo
 
 TABELLE = {
     'strategia': (Strategia, ['nome']),
@@ -19,6 +19,7 @@ TABELLE = {
     'tentativo': (Tentativo, ['tentativo']),
     'giocata': (Giocata, ['giocata']),
     'gamba': (Gamba, ['chiave', 'n']),
+    'strategia_ordine': (StrategiaOrdine, ['strategia', 'ordine']),
 }
 MASSIMO_RIGHE = 5000
 
@@ -52,8 +53,11 @@ def scrivi(tabella: str, righe: list) -> int:
     oggetti = [modello(**_pulita(modello, r)) for r in righe]
     aggiorna = [c for c in campi(modello) if c not in chiavi]
     with transaction.atomic():
-        modello.objects.bulk_create(oggetti, batch_size=1000, update_conflicts=True, unique_fields=chiavi,
-                                    update_fields=aggiorna)
+        if aggiorna:
+            modello.objects.bulk_create(oggetti, batch_size=1000, update_conflicts=True, unique_fields=chiavi,
+                                        update_fields=aggiorna)
+        else:                                   # la riga è tutta chiave: c'è già o non c'è
+            modello.objects.bulk_create(oggetti, batch_size=1000, ignore_conflicts=True)
     return len(oggetti)
 
 

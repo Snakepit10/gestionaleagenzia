@@ -168,6 +168,16 @@ class Gamba(models.Model):
         constraints = [models.UniqueConstraint(fields=['chiave', 'n'], name='vb_gamba_unica')]
 
 
+class StrategiaOrdine(models.Model):
+    """Un ordine (vero o sulla carta) che rientra nella condizione di una strategia aperta, dalla sua registrazione.
+    Lo calcola il PC con la stessa condizione della valutazione (10/12/2026)."""
+    strategia = models.CharField(max_length=80, db_index=True)
+    ordine = models.CharField(max_length=40, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['strategia', 'ordine'], name='vb_strategia_ordine_unico')]
+
+
 # ---------------------------------------------------------------- comandi dal sito e sistema (intervento 5)
 
 class Comando(models.Model):

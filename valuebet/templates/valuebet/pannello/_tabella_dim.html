@@ -1,0 +1,4 @@
+{% load vb %}<div class="card"><h3>{{ titolo }}</h3><div class="tab"><table>
+<tr><th class="l">{{ titolo|cut:"Per " }}</th><th>Chiuse</th><th>Vinte</th><th>Unità</th><th>Resa</th><th>CLV</th></tr>
+{% for x in t %}<tr><td class="l">{{ x.nome|truncatechars:30 }}</td><td>{{ x.chiuse|intero }}</td><td>{{ x.vinte }}</td><td class="{{ x.unita|segno }}">{{ x.unita|num }}</td><td>{{ x.resa|pct }}</td><td>{{ x.clv|pct }}</td></tr>
+{% empty %}<tr><td class="l" colspan="6">—</td></tr>{% endfor %}</table></div></div>

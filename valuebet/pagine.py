@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from . import comandi as cmd
 from . import conti, grafici, totp
-from .models import Accesso, Comando, Istantanea, Macchina, Ritmo, Saldo, SecondoFattore
+from .models import Accesso, Comando, Istantanea, Macchina, Ritmo, Saldo, SecondoFattore, Strategia
 from .views import BLOCCO, ERRORI_MASSIMI, _indirizzo, protetta
 
 SEZIONI = [('giocate', 'Giocate'), ('strategie', 'Strategie'), ('backtest', 'Backtest'), ('comandi', 'Comandi'), ('sistema', 'Sistema')]
@@ -32,7 +32,6 @@ def _link(request, percorso='', **cambi) -> str:
 
 
 def _base(request, sezione: str, g: str, p: conti.Periodo, periodi=True, carta=None) -> dict:
-    attivo = SecondoFattore.objects.filter(utente=request.user, attivo=True).exists()
     """Barra in cima: gruppo, periodo; collegamenti delle sezioni con gruppo e periodo tenuti."""
     tenuti = {k: request.GET[k] for k in TENUTI if request.GET.get(k)}
     qs = ('?' + urlencode(tenuti)) if tenuti else ''
@@ -43,12 +42,26 @@ def _base(request, sezione: str, g: str, p: conti.Periodo, periodi=True, carta=N
         'gruppi': [(k, v[2], _link(request, g=k, s=None), k == g) for k, v in conti.GRUPPI.items()],
         'periodo': p,
         'periodi': [(k, n, _link(request, p=k, da=None, a=None), p.chiave == k) for k, n in conti.PERIODI.items()] if periodi else [],
-        'carta': carta, 'codice_attivo': attivo,
+        'carta': carta,
     }
 
 
 def _filtri(request) -> dict:
-    return {k: request.GET.get(k, '').strip() for k in ('servizio', 'strategia', 'sport', 'esito', 'cerca')}
+    f = {k: request.GET.get(k, '').strip() for k in ('servizio', 'strategia', 'sport', 'esito', 'cerca', 'mercato')}
+    f |= {'qmin': _numero(request.GET.get('qmin')), 'qmax': _numero(request.GET.get('qmax'))}
+    return f
+
+
+def _matrice(request, righe, ammesse, base_r, base_c, pr='r', pc='c') -> dict:
+    """Matrice con righe e colonne scelte dal titolare (parametri `pr`, `pc`), gli altri parametri tenuti."""
+    dr = conti.dimensione(request.GET.get(pr), ammesse, base_r)
+    dc = conti.dimensione(request.GET.get(pc), ammesse, base_c)
+    if dc == dr:
+        dc = base_c if base_c != dr else base_r
+    m = conti.matrice(righe, dr, dc)
+    m |= {'pr': pr, 'pc': pc, 'scelte': [(k, conti.DIMENSIONI[k][0]) for k in ammesse],
+          'nascosti': [(k, v) for k, vs in request.GET.lists() for v in vs if k not in (pr, pc)]}
+    return m
 
 
 def _saldi(p: conti.Periodo) -> list[dict]:
@@ -92,6 +105,7 @@ def giocate(request):
         'graf_unita': grafici.linee(linee, etichette=giorni) if linee else '',
         'graf_calo': grafici.linee([(conti.calo_per_giorno(giorni, serie), grafici.ROS, '')], h=100, area=True, etichette=giorni) if linee else '',
         'link_lista': _link(request, '/valuebet/giocate/'),
+        'link_analisi': _link(request, '/valuebet/giocate/analisi/'),
         'saldi': _saldi(p),
     }
     return render(request, 'valuebet/pannello/giocate.html', ctx)
@@ -116,32 +130,93 @@ def lista(request):
         'strategie': sorted({x['strategia'] for x in tutte if x['strategia']}),
         'sport': [(s, conti.nome_sport(s)) for s in sorted({x['sport'] for x in tutte if x['sport']})],
         'link_riepilogo': _link(request, '/valuebet/', n=None, servizio=None, strategia=None, sport=None, esito=None, cerca=None),
+        'link_analisi': _link(request, '/valuebet/giocate/analisi/', n=None, esito=None, cerca=None),
     }
     return render(request, 'valuebet/pannello/lista.html', ctx)
 
 
 @protetta
 @require_GET
+def analisi(request):
+    """Analisi delle giocate vere: filtri, matrice a scelta, tabelle per dimensione. Mai la carta."""
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
+    f = _filtri(request)
+    f['esito'] = f['cerca'] = ''
+    tutte = conti.giocate(g, p)
+    righe = conti.giocate(g, p, f)
+    chiuse = [x for x in righe if x['chiusa']]
+    filtrato = any(f.get(k) not in ('', None) for k in ('servizio', 'strategia', 'sport', 'mercato', 'qmin', 'qmax'))
+    ctx = _base(request, 'giocate', g, p) | {
+        'r': conti.riepilogo(righe), 'c': {'partite': len({x['evento'] for x in chiuse})}, 'filtri': f, 'filtrato': filtrato,
+        'm': _matrice(request, righe, conti.DIM_GIOCATE, 'mercato', 'quota'),
+        'm2': _matrice(request, righe, conti.DIM_GIOCATE, 'sport', 'quota', pr='r2', pc='c2'),
+        'per_mercato': conti.per_dimensione(righe, 'mercato'), 'per_strategia': conti.per_dimensione(righe, 'strategia'),
+        'per_servizio': conti.per_dimensione(righe, 'servizio'), 'per_quota': conti.per_dimensione(righe, 'quota'),
+        'per_lega': conti.per_dimensione(righe, 'lega'), 'per_clv': conti.per_dimensione(righe, 'clv'),
+        'per_ora': conti.per_dimensione(righe, 'ora'), 'per_giorno': conti.per_dimensione(righe, 'giorno'),
+        'servizi': [(k, grafici.servizio(k)[0]) for k in sorted({x['servizio'] for x in tutte})],
+        'strategie': sorted({x['strategia'] for x in tutte if x['strategia']}),
+        'sport': [(k, conti.nome_sport(k)) for k in sorted({x['sport'] for x in tutte if x['sport']})],
+        'mercati': sorted({conti.nome_mercato(x['mercato']) for x in tutte if x['mercato']}),
+        'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 'r', 'c', 'r2', 'c2')],
+        'link_riepilogo': _link(request, '/valuebet/', servizio=None, strategia=None, sport=None, mercato=None, qmin=None, qmax=None, r=None, c=None, r2=None, c2=None),
+        'link_lista': _link(request, '/valuebet/giocate/', mercato=None, qmin=None, qmax=None, r=None, c=None, r2=None, c2=None),
+        'link_pulito': _link(request, servizio=None, strategia=None, sport=None, mercato=None, qmin=None, qmax=None),
+    }
+    return render(request, 'valuebet/pannello/analisi.html', ctx)
+
+
+@protetta
+@require_GET
 def strategie(request):
+    """Tutte le strategie del registro: conti veri del gruppo, conti sulla carta dei loro ordini, giudizio del PC.
+    Nel dettaglio: giocate e ordini della strategia, grafici e matrici."""
     g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
     righe = conti.giocate(g, p)
-    elenco = conti.strategie_del_gruppo(righe)
+    anche_ritirate = request.GET.get('tutte') == '1'
+    elenco = conti.elenco_strategie(g, p, righe, anche_ritirate)
     scelta = request.GET.get('s') or (elenco[0]['nome'] if elenco else '')
+    if scelta and not any(x['nome'] == scelta for x in elenco):
+        elenco = conti.elenco_strategie(g, p, righe, True)
     for x in elenco:
-        x['link'] = _link(request, s=x['nome'])
+        x['link'] = _link(request, s=x['nome'], n=None)
         x['scelta'] = x['nome'] == scelta
-    ctx = _base(request, 'strategie', g, p) | {'elenco': elenco, 'scelta': scelta}
+    ctx = _base(request, 'strategie', g, p) | {
+        'elenco': elenco, 'scelta': scelta, 'anche_ritirate': anche_ritirate,
+        'link_ritirate': _link(request, tutte=None if anche_ritirate else '1'),
+        'ritirate': Strategia.objects.filter(stato='ritirata').count(),
+    }
     if scelta:
-        mie = [x for x in righe if x['strategia'] == scelta]
+        alias = conti.alias_strategie(x['strategia'] for x in righe)
+        mie = [x for x in righe if alias.get(x['strategia'], x['strategia']) == scelta]
+        ordini = conti.ordini_strategia(scelta, g, p)
+        carta = sorted((o for o in ordini if o['chiusa']), key=lambda o: o['creato_ms'])
+        cc = conti.conti_carta(carta)
         ff = conti.fascia_fortuna(mie)
         n = len(ff['cur'])
+        vista = request.GET.get('vista') if request.GET.get('vista') in ('giocate', 'ordini') else ('giocate' if mie else 'ordini')
+        quante = min(int(request.GET.get('n') or 100), 3000)
+        elenco_g = [dict(x, etichetta=grafici.servizio(x['servizio'])[0], colore=grafici.servizio(x['servizio'])[1],
+                         quando=conti.quando(x['piazzata_ms']), esito_nome=conti.ESITI.get(x['esito'], 'in attesa'),
+                         sport_nome=conti.nome_sport(x['sport']), mercato_nome=conti.nome_mercato(x['mercato']))
+                    for x in reversed(mie)][:quante]
+        elenco_o = [dict(o, quando=conti.quando(o['creato_ms']), sport_nome=conti.nome_sport(o['sport']),
+                         mercato_nome=conti.nome_mercato(o['mercato']), etichetta=grafici.servizio(o['servizio'])[0],
+                         colore=grafici.servizio(o['servizio'])[1], esito_nome=conti.ESITI.get(o['esito_carta'], 'in attesa'))
+                    for o in ordini][:quante]
+        info = next((x for x in elenco if x['nome'] == scelta), None)
         ctx |= {
-            'r': conti.riepilogo(mie), 'ff': ff, 'campione': conti.campione(mie),
-            'graf_fortuna': grafici.linee([(ff['att'], grafici.GRI, '5 4'), (ff['cur'], grafici.ARA, '')], h=240,
+            'r': conti.riepilogo(mie), 'ff': ff, 'campione': conti.campione(mie), 'cc': cc, 'info': info,
+            'graf_fortuna': grafici.linee([(ff['att'], grafici.GRI, '5 4'), (ff['cur'], grafici.ARA, '')], h=220,
                                           fascia=(ff['su'], ff['giu']), etichette=[str(i + 1) for i in range(n)]) if n else '',
+            'graf_carta': grafici.linee([(cc['curva'], grafici.GIA, '')], h=220, etichette=cc['giorni']) if cc['curva'] else '',
             'graf_calib': grafici.calibrazione(conti.calibrazione(mie)),
-            'imbuto': conti.imbuto(scelta, mie), 'mappa': conti.mappa_mercati(mie),
-            'info': next((x for x in elenco if x['nome'] == scelta), None),
+            'imbuto': conti.imbuto(ordini, mie),
+            'm_vere': _matrice(request, mie, conti.DIM_GIOCATE, 'sport', 'quota', pr='rv', pc='cv'),
+            'm_carta': _matrice(request, carta, conti.DIM_CARTA, 'mercato', 'quota', pr='rc', pc='cc'),
+            'vista': vista, 'elenco_g': elenco_g, 'elenco_o': elenco_o, 'n_ordini': len(ordini), 'n_giocate': len(mie),
+            'altre': (len(mie) if vista == 'giocate' else len(ordini)) > quante, 'link_altre': _link(request, n=quante + 300),
+            'link_giocate': _link(request, vista='giocate', n=None), 'link_ordini': _link(request, vista='ordini', n=None),
         }
     return render(request, 'valuebet/pannello/strategie.html', ctx)
 
@@ -157,7 +232,7 @@ def _numero(v, tipo=float):
 @require_GET
 def backtest(request):
     g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
-    f = {k: request.GET.get(k, '').strip() for k in ('servizio', 'sport', 'mercato', 'sharp')}
+    f = {k: request.GET.get(k, '').strip() for k in ('servizio', 'sport', 'mercato', 'sharp', 'lega')}
     f |= {'qmin': _numero(request.GET.get('qmin')), 'qmax': _numero(request.GET.get('qmax')),
           'ora_da': _numero(request.GET.get('ora_da'), int), 'ora_a': _numero(request.GET.get('ora_a'), int),
           'giorni': [int(x) for x in request.GET.getlist('gs') if x.isdigit() and int(x) < 7]}
@@ -168,6 +243,8 @@ def backtest(request):
         'nomi_servizi': {k: v[0] for k, v in grafici.SERVIZI.items()},
         'giorni_sett': list(enumerate(['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'])),
         'graf': grafici.linee([(c['curva'], grafici.GIA, '')], h=260, etichette=c['giorni']) if c['curva'] else '',
+        'm': _matrice(request, ordini, conti.DIM_CARTA, 'mercato', 'quota'),
+        'm2': _matrice(request, ordini, conti.DIM_CARTA, 'sport', 'quota', pr='r2', pc='c2'),
     }
     return render(request, 'valuebet/pannello/backtest.html', ctx)
 
