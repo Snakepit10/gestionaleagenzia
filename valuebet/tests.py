@@ -279,6 +279,22 @@ class Pannello(TestCase):
         html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-solo-pm&sport=CAL').content.decode()
         self.assertIn('Ordini (0)', html)                     # filtro sport: l'ordine c0 è di basket
 
+    def test_ordini_ripetuti_sulla_stessa_partita_e_mercato(self):
+        from .models import Ordine, Segnale
+        import time as _t
+        adesso = int(_t.time() * 1000)
+        for i, (merc, u) in enumerate([('OU-TO', 1.0), ('OU-TU', -1.0), ('OU-TO', 1.0)]):   # stessa partita, linee e lati
+            k = f'RPM|{i}'
+            Segnale.objects.create(chiave=k, servizio='betburger', modo='PM', tipo='singola', sport='TEN', mercato=merc,
+                                   evento='A - B', quota_gb=2.0, rilevato_ms=adesso - 500 + i)
+            Ordine.objects.create(ordine=f'r{i}', chiave=k, modalita='simulazione', creato_ms=adesso - 400 + i, importo=1,
+                                  esito_carta='W' if u > 0 else 'L', profitto_carta=u, quota_chiesta=2.0)
+        html = self.client.get('/valuebet/backtest/?g=pm-s&sport=TEN').content.decode()
+        self.assertIn('tolti 2 ordini ripetuti', html)
+        self.assertIn('+1,0', html)                           # resta solo il primo (vinto)
+        html = self.client.get('/valuebet/backtest/?g=pm-s&sport=TEN&rip=1').content.decode()
+        self.assertIn('Mostrati anche gli ordini ripetuti', html)
+
     def test_backtest_solo_carta_del_gruppo(self):
         r = self.client.get('/valuebet/backtest/?g=pm-s')
         html = r.content.decode()

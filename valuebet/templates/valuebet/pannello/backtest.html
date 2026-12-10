@@ -2,6 +2,8 @@
 {% block titolo %}Backtest{% endblock %}
 {% block corpo %}{% with titolo="Backtest" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
 <p class="note" style="margin:0 0 14px">Numeri sul passato, solo carta: ogni ordine (simulato o vero) regolato alla quota chiesta, a puntata fissa. Formulano ipotesi, non le confermano. Mai sommati alle giocate vere.</p>
+
+<p class="info" style="margin:0 0 14px">{% if ripetuti %}Mostrati anche gli ordini ripetuti sulla stessa partita e mercato (altre linee, l'altro lato): vincono e perdono insieme e gonfiano i numeri. <a href="{{ link_rip }}">Tienine uno solo</a>{% else %}Un solo ordine per partita e mercato, il primo: tolti {{ tolti|intero }} ordini ripetuti (altre linee, l'altro lato, lo stesso segnale di nuovo). <a href="{{ link_rip }}">Mostrali</a>{% endif %}</p>
 <div class="grid gl">
 <form class="card" method="get"><h3>Filtri noti al segnale</h3><p class="sub">entrano nella condizione della strategia · si possono scegliere più valori; nessuno = tutti</p>
 <input type="hidden" name="g" value="{{ g }}">{% if request.GET.p %}<input type="hidden" name="p" value="{{ request.GET.p }}">{% endif %}

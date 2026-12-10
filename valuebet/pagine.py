@@ -232,10 +232,11 @@ def strategie(request):
     righe = conti.giocate(g, p, f)
     ammessi = conti.ordini_ammessi(g, p, f)
     anche_ritirate = request.GET.get('tutte') == '1'
-    elenco = conti.elenco_strategie(g, p, righe, anche_ritirate, ammessi)
+    ripetuti = request.GET.get('rip') == '1'
+    elenco = conti.elenco_strategie(g, p, righe, anche_ritirate, ammessi, ripetuti)
     scelta = request.GET.get('s') or ''
     if scelta and not any(x['nome'] == scelta for x in elenco):
-        tutte = conti.elenco_strategie(g, p, righe, True, ammessi)
+        tutte = conti.elenco_strategie(g, p, righe, True, ammessi, ripetuti)
         elenco = tutte if any(x['nome'] == scelta for x in tutte) else elenco
     if not any(x['nome'] == scelta for x in elenco):           # strategia di un'altra categoria: la prima di questa
         scelta = elenco[0]['nome'] if elenco else ''
@@ -247,13 +248,14 @@ def strategie(request):
         'link_ritirate': _link(request, tutte=None if anche_ritirate else '1'),
         'ritirate': Strategia.objects.filter(stato='ritirata').count(),
         'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito, 'opz': _opzioni(f, conti.scelte_carta(g)), 'attivi': _attivi(request, f),
-        'filtrato': conti.filtrato(f),
-        'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 's', 'tutte', 'vista')],
+        'filtrato': conti.filtrato(f), 'ripetuti': ripetuti, 'link_rip': _link(request, rip=None if ripetuti else '1'),
+        'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 's', 'tutte', 'vista', 'rip')],
     }
     if scelta:
         alias = conti.alias_strategie(x['strategia'] for x in righe)
         mie = [x for x in righe if alias.get(x['strategia'], x['strategia']) == scelta]
-        ordini = conti.ordini_strategia(scelta, g, p, ammessi)
+        tolti = []
+        ordini = conti.ordini_strategia(scelta, g, p, ammessi, ripetuti, tolti)
         carta = sorted((o for o in ordini if o['chiusa']), key=lambda o: o['creato_ms'])
         cc = conti.conti_carta(carta)
         ff = conti.fascia_fortuna(mie)
@@ -276,6 +278,7 @@ def strategie(request):
             'graf_carta': grafici.linee([(cc['curva'], grafici.GIA, '')], h=220, etichette=cc['giorni']) if cc['curva'] else '',
             'graf_calib': grafici.calibrazione(conti.calibrazione(mie)),
             'imbuto': conti.imbuto(ordini, mie),
+            'tolti': tolti[0] if tolti else 0,
             'm_vere': _matrice(request, mie, conti.DIM_GIOCATE, 'sport', 'quota', pr='rv', pc='cv'),
             'm_carta': _matrice(request, carta, conti.DIM_CARTA, 'mercato', 'quota', pr='rc', pc='cc'),
             'vista': vista, 'elenco_g': elenco_g, 'elenco_o': elenco_o, 'n_ordini': len(ordini), 'n_giocate': len(mie),
@@ -297,11 +300,13 @@ def _numero(v, tipo=float):
 def backtest(request):
     g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
     f, avanzati, link_pulito = _filtri_segnale(request)
-    ordini = conti.carta(g, p, f)
+    ripetuti, tolti = request.GET.get('rip') == '1', []
+    ordini = conti.carta(g, p, f, ripetuti=ripetuti, tolti=tolti)
     c = conti.conti_carta(ordini)
     sc = conti.scelte_carta(g)
     ctx = _base(request, 'backtest', g, p, carta=True) | {
         'c': c, 'f': f, 'scelte': sc, 'nomi_sport': conti.SPORT, 'opz': _opzioni(f, sc), 'attivi': _attivi(request, f),
+        'ripetuti': ripetuti, 'tolti': tolti[0] if tolti else 0, 'link_rip': _link(request, rip=None if ripetuti else '1'),
         'nomi_servizi': {k: v[0] for k, v in grafici.SERVIZI.items()},
         'avanzati': avanzati,
         'link_pulito': link_pulito,

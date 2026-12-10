@@ -5,6 +5,7 @@
 {% for k, v in nascosti %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <div class="fs" style="margin-top:8px">{% include "valuebet/pannello/_filtri_segnale.html" %}</div>
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Filtra</button>{% if filtrato %}<a class="btn2" href="{{ link_pulito }}">Togli filtri</a>{% endif %}</div></details></form>
+<p class="info" style="margin:0 0 14px">{% if ripetuti %}Mostrati anche gli ordini ripetuti sulla stessa partita e mercato (altre linee, l'altro lato): vincono e perdono insieme e gonfiano i numeri. <a href="{{ link_rip }}">Tienine uno solo</a>{% else %}Un solo ordine per partita e mercato, il primo: tolti gli ordini ripetuti (altre linee, l'altro lato, lo stesso segnale di nuovo). <a href="{{ link_rip }}">Mostrali</a>{% endif %}</p>
 <div class="grid gl">
 <div class="card"><h3>Strategie</h3><p class="sub">{{ gruppo_nome }} · vere = giocate sul conto · carta = ordini regolati alla quota chiesta</p>
 {% for x in elenco %}<a class="sl {% if x.scelta %}on{% endif %}" href="{{ x.link }}" style="display:block">
@@ -22,7 +23,7 @@
 <div class="k"><p>Unità vere</p><b class="{{ r.unita|segno }}">{{ r.unita|num }}</b><small>{{ r.chiuse }} giocate chiuse</small></div>
 <div class="k"><p>Resa vera</p><b class="{{ r.resa|segno }}">{{ r.resa|pct }}</b><small>{{ r.vinte }} vinte · {{ r.perse }} perse</small></div>
 <div class="k"><p>CLV medio</p><b class="{{ r.clv|segno }}">{{ r.clv|pct }}</b><small>{{ r.clv_n }} misurate</small></div>
-<div class="k"><p>Ordini sulla carta</p><b>{{ cc.n|intero }}</b><small>regolati · {{ n_ordini|intero }} ordini in tutto</small></div>
+<div class="k"><p>Ordini sulla carta</p><b>{{ cc.n|intero }}</b><small>regolati · {{ n_ordini|intero }} ordini in tutto{% if ripetuti %} · ripetuti compresi{% elif tolti %} · tolti {{ tolti|intero }} ripetuti{% endif %}</small></div>
 <div class="k"><p>Resa sulla carta</p><b class="{{ cc.resa|segno }}">{{ cc.resa|pct }}</b><small>{{ cc.unita|num }} u</small></div>
 <div class="k"><p>Due metà (carta)</p><b style="font-size:16px"><span class="{{ cc.prima|segno }}">{{ cc.prima|pct }}</span> · <span class="{{ cc.seconda|segno }}">{{ cc.seconda|pct }}</span></b><small>{% if cc.prima is not None and cc.seconda is not None %}{% if cc.prima > 0 and cc.seconda > 0 or cc.prima < 0 and cc.seconda < 0 %}d'accordo{% else %}non d'accordo{% endif %}{% endif %}</small></div>
 </div>

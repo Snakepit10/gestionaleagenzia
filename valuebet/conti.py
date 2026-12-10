@@ -490,7 +490,27 @@ def ordini_ammessi(g: str, p: Periodo, f: dict) -> set | None:
     return fuori
 
 
-def carta(g: str, p: Periodo, f: dict, ordini_di: set | None = None) -> list[dict]:
+def chiave_mercato(evento, mercato, periodo, chiave='') -> tuple:
+    """Partita + mercato (linee e lati insieme: Under/Over 2,5 e 3 e l'Over sono lo stesso mercato) + periodo.
+    Senza il nome della partita non si unisce niente (la chiave del segnale fa da partita)."""
+    return (evento or ('?', chiave), nome_mercato(mercato), chiave_periodo(periodo))
+
+
+def solo_primi(righe, chiave, quando) -> tuple[list, int]:
+    """Un solo ordine per partita e mercato: il primo in ordine di tempo. Gli altri (altre linee, l'altro lato, lo
+    stesso segnale ripetuto) vincono e perdono insieme al primo e gonfierebbero campione e z (deciso dal titolare il
+    10/12/2026: «togli gli ordini ripetuti su linee diverse, creano analisi distorte»). Ritorna (tenuti, tolti),
+    nello stesso ordine in cui sono arrivati."""
+    visti, tenuti = set(), set()
+    for i, r in sorted(enumerate(righe), key=lambda x: (quando(x[1]) or 0, x[0])):
+        k = chiave(r)
+        if k not in visti:
+            visti.add(k)
+            tenuti.add(i)
+    return [r for i, r in enumerate(righe) if i in tenuti], len(righe) - len(tenuti)
+
+
+def carta(g: str, p: Periodo, f: dict, ordini_di: set | None = None, ripetuti=False, tolti: list | None = None) -> list[dict]:
     """Ordini regolati sulla carta del gruppo (simulati e veri, tutti alla quota chiesta e a puntata fissa: mai le giocate
     vere), con i filtri noti al segnale.
     `ordini_di`: solo questi ordini (quelli di una strategia)."""
@@ -515,6 +535,10 @@ def carta(g: str, p: Periodo, f: dict, ordini_di: set | None = None) -> list[dic
             continue
         o.update(s, quota=q, unita=o['profitto_carta'] / (o['importo'] or 1), t_ms=o['creato_ms'], chiusa=True, clv=o['clv_chiusura'])
         out.append(o)
+    if not ripetuti:
+        out, n = solo_primi(out, lambda o: chiave_mercato(o['evento'], o['mercato'], o['periodo'], o['chiave']), lambda o: o['creato_ms'])
+        if tolti is not None:
+            tolti.append(n)
     return out
 
 
@@ -580,7 +604,7 @@ def alias_strategie(nomi) -> dict:
     return fuori
 
 
-def ordini_del_gruppo(g: str, p: Periodo, nomi=None) -> dict:
+def ordini_del_gruppo(g: str, p: Periodo, nomi=None, ripetuti=False) -> dict:
     """strategia -> elenco degli ordini (veri e sulla carta) del gruppo e periodo che rientrano nella sua condizione."""
     modo, tipo, _ = GRUPPI[g]
     qs = StrategiaOrdine.objects.all()
@@ -595,14 +619,20 @@ def ordini_del_gruppo(g: str, p: Periodo, nomi=None) -> dict:
         oq = oq.filter(creato_ms__gte=p.dal_ms)
     if p.al_ms is not None:
         oq = oq.filter(creato_ms__lt=p.al_ms)
-    info = {o[0]: o for o in oq.values_list('ordine', 'chiave', 'modalita', 'esito_carta', 'profitto_carta', 'importo')}
-    seg = dict(Segnale.objects.filter(chiave__in={x[1] for x in info.values()}).values_list('chiave', 'modo'))
+    info, nato = {}, {}
+    for o in oq.values_list('ordine', 'chiave', 'modalita', 'esito_carta', 'profitto_carta', 'importo', 'creato_ms'):
+        info[o[0]], nato[o[0]] = o[:6], o[6]
+    seg = {x[0]: x[1:] for x in Segnale.objects.filter(chiave__in={x[1] for x in info.values()})
+           .values_list('chiave', 'modo', 'evento', 'mercato', 'periodo')}
     def nel_gruppo(o):
         x = info.get(o)
-        if not x or seg.get(x[1]) != modo:
+        if not x or (seg.get(x[1]) or ('',))[0] != modo:
             return False
         return ('multipla' if x[1].startswith('PM|PTM') else 'singola') == tipo
-    return {k: [info[o] for o in v if nel_gruppo(o)] for k, v in per.items()}
+    fuori = {k: [info[o] for o in v if nel_gruppo(o)] for k, v in per.items()}
+    if not ripetuti:
+        fuori = {k: solo_primi(v, lambda x: chiave_mercato(*seg[x[1]][1:], x[1]), lambda x: nato[x[0]])[0] for k, v in fuori.items()}
+    return fuori
 
 
 def nel_gruppo(g: str, alias: dict | None = None) -> set:
@@ -623,7 +653,8 @@ def nel_gruppo(g: str, alias: dict | None = None) -> set:
     return fuori
 
 
-def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False, ammessi: set | None = None) -> list[dict]:
+def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False, ammessi: set | None = None,
+                     ripetuti=False) -> list[dict]:
     """Tutte le strategie del registro (le ritirate solo se chieste), ognuna con i conti veri del gruppo, i conti sulla
     carta dei suoi ordini e il giudizio del PC. Prima le autorizzate, poi per numero di ordini."""
     qs = Strategia.objects.all() if anche_ritirate else Strategia.objects.exclude(stato='ritirata')
@@ -631,7 +662,7 @@ def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False
     vere = defaultdict(list)
     for r in righe:
         vere[alias.get(r['strategia'], r['strategia'])].append(r)
-    ordini = ordini_del_gruppo(g, p)
+    ordini = ordini_del_gruppo(g, p, ripetuti=ripetuti)
     dentro = nel_gruppo(g, alias)
     if ammessi is not None:
         ordini = {k: [o for o in v if str(o[0]) in ammessi] for k, v in ordini.items()}
@@ -653,7 +684,7 @@ def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False
     return fuori
 
 
-def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None) -> list[dict]:
+def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None, ripetuti=False, tolti: list | None = None) -> list[dict]:
     """Gli ordini (veri e sulla carta) di una strategia nel gruppo e periodo, con partita, mercato, esito sulla carta,
     tentativi e giocata. Dal più recente."""
     modo, tipo, _ = GRUPPI[g]
@@ -669,7 +700,7 @@ def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None) 
              'profitto_carta', 'clv_chiusura')
     righe = [dict(zip(campi, r)) for r in qs.order_by('-creato_ms').values_list(*campi)]
     seg = {s_[0]: s_[1:] for s_ in Segnale.objects.filter(chiave__in={r['chiave'] for r in righe})
-           .values_list('chiave', 'modo', 'evento', 'sport', 'mercato', 'servizio', 'lega', 'sharp', 'pct_surebet')}
+           .values_list('chiave', 'modo', 'evento', 'sport', 'mercato', 'servizio', 'lega', 'sharp', 'pct_surebet', 'periodo')}
     tentati = defaultdict(list)
     ids_o = [r['ordine'] for r in righe]
     for o, e in Tentativo.objects.filter(ordine__in=ids_o).exclude(cliente__endswith='a-secco').values_list('ordine', 'esito'):
@@ -680,11 +711,16 @@ def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None) 
         s_ = seg.get(r['chiave'])
         if not s_ or s_[0] != modo or ('multipla' if r['chiave'].startswith('PM|PTM') else 'singola') != tipo:
             continue
-        _, ev, sp, me, serv, lega, sharp, sb = s_
+        _, ev, sp, me, serv, lega, sharp, sb, per = s_
         chiusa = r['profitto_carta'] is not None and r['esito_carta'] in ('W', 'L', 'P', 'HW', 'HL')
         r.update(evento=ev or r['chiave'], sport=sp, mercato=me, servizio=serv, lega=lega, sharp=sharp, pct_surebet=sb,
                  quota=r['quota_chiesta'], t_ms=r['creato_ms'], chiusa=chiusa, clv=r['clv_chiusura'],
                  unita=(r['profitto_carta'] / (r['importo'] or 1)) if chiusa else None,
-                 tentativi=tentati.get(str(r['ordine']), []), giocata=str(r['ordine']) in giocate)
+                 tentativi=tentati.get(str(r['ordine']), []), giocata=str(r['ordine']) in giocate, periodo=per)
         fuori.append(r)
+    if not ripetuti:
+        fuori, n = solo_primi(fuori, lambda r: chiave_mercato(None if r['evento'] == r['chiave'] else r['evento'], r['mercato'],
+                                                              r['periodo'], r['chiave']), lambda r: r['creato_ms'])
+        if tolti is not None:
+            tolti.append(n)
     return fuori
