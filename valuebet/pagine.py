@@ -37,10 +37,14 @@ NUMERI = ('qmin', 'qmax', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_
 AVANZATI_N = ('sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
 
 
+def _filtri_di(q) -> dict:
+    f = {k: [x for x in q.getlist(k) if x.strip()] for k in MULTI}
+    return f | {k: _numero(q.get(k)) for k in NUMERI}
+
+
 def _filtri_segnale(request) -> tuple[dict, int, str]:
     """Filtri a scelta multipla (vuoto = tutti) e avanzati, comuni a Backtest e Analisi: (filtri, quanti avanzati, link pulito)."""
-    f = {k: [x for x in request.GET.getlist(k) if x.strip()] for k in MULTI}
-    f |= {k: _numero(request.GET.get(k)) for k in NUMERI}
+    f = _filtri_di(request.GET)
     avanzati = sum(bool(f[k]) for k in ('lega', 'periodo', 'concessionario')) + sum(f[k] is not None for k in AVANZATI_N)
     return f, avanzati, _link(request, **{k: None for k in MULTI + NUMERI})
 
@@ -314,7 +318,42 @@ def backtest(request):
         'm': _matrice(request, ordini, conti.DIM_CARTA, 'mercato', 'quota'),
         'm2': _matrice(request, ordini, conti.DIM_CARTA, 'sport', 'quota', pr='r2', pc='c2'),
     }
+    ctx['cond_prova'], ctx['cond_errore'] = conti.condizione_da_filtri(g, f)
+    ctx['q_attuale'] = request.GET.urlencode()
+    ctx['del_gruppo'] = sorted(conti.Strategia.objects.filter(nome__in=conti.nel_gruppo(g)).exclude(stato='ritirata')
+                               .values_list('nome', 'titolo'))
     return render(request, 'valuebet/pannello/backtest.html', ctx)
+
+
+@protetta
+@require_http_methods(['POST'])
+def strategia_nuova(request):
+    """«Metti in prova» dal Backtest (condizione dai filtri) o «Salva come versione nuova» dal dettaglio di una strategia
+    (condizione scritta): un comando al nodo, che la registra in prova. Mai autorizzata da qui."""
+    from django.http import QueryDict
+    titolo = request.POST.get('titolo', '').strip()
+    versione_di = request.POST.get('versione_di', '').strip()
+    indietro = request.POST.get('indietro') or '/valuebet/strategie/'
+    if not indietro.startswith('/valuebet/'):
+        indietro = '/valuebet/strategie/'
+    if 'q' in request.POST:
+        q = QueryDict(request.POST['q'])
+        condizione, errore = conti.condizione_da_filtri(conti.gruppo(q.get('g')), _filtri_di(q))
+    else:
+        condizione, errore = ' '.join(request.POST.get('condizione', '').split()), None
+    if errore:
+        messages.error(request, f'Non mandata: {errore}.')
+        return redirect(indietro)
+    import json as _json
+    try:
+        c = cmd.crea('strategia_nuova', _json.dumps({'titolo': titolo, 'condizione': condizione, 'versione_di': versione_di}),
+                     request.user.get_username(), _indirizzo(request))
+    except cmd.NonValido as e:
+        messages.error(request, f'Non mandata: {e}.')
+        return redirect(indietro)
+    messages.success(request, f'«{titolo}» mandata a casa (n. {c.pk}): il nodo la registra in prova entro 2 minuti; '
+                              'l\'esito è in Comandi. Non è autorizzata: per giocarla la autorizzi tu.')
+    return redirect(indietro)
 
 
 def _codice_ok(request) -> tuple[bool, str]:

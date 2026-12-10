@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import secrets
 import time
@@ -39,6 +40,7 @@ CATALOGO = {
     'ritmo':            ('Ritmo di un sito', 'Sistema', False, 'ritmo'),
     'macchina_aggiungi': ('Aggiungi un PC', 'Sistema', True, 'macchina'),
     'macchina_revoca':  ('Revoca un PC', 'Sistema', True, 'nome'),
+    'strategia_nuova':  ('Strategia nuova in prova', 'Sistema', False, 'nuova'),
 }
 GRUPPI = ['Puntate', 'Recinto', 'Servizi', 'Strategie']
 STATI = {'attesa': 'in attesa', 'preso': 'preso da casa', 'fatto': 'fatto', 'rifiutato': 'rifiutato', 'scaduto': 'scaduto'}
@@ -101,6 +103,20 @@ def controlla(tipo: str, valore: str) -> str:
         if n <= 0 or (r.minimo is not None and n < r.minimo) or (r.massimo is not None and n > r.massimo):
             raise NonValido(f'fuori dai limiti del modulo ({r.minimo or 0:g}–{r.massimo or "∞"})')
         return f'{sito}={n:g}'
+    if regola == 'nuova':
+        try:
+            d = json.loads(v)
+            titolo, condizione = str(d.get('titolo') or '').strip(), str(d.get('condizione') or '').strip()
+            versione_di = str(d.get('versione_di') or '').strip()
+        except (ValueError, AttributeError):
+            raise NonValido('dati della strategia non validi')
+        if not 3 <= len(titolo) <= 120:
+            raise NonValido('un titolo da 3 a 120 lettere')
+        if not condizione or len(condizione) > 400 or ';' in condizione:
+            raise NonValido('condizione vuota, troppo lunga (oltre 400) o con «;»')
+        if versione_di and not Strategia.objects.filter(nome=versione_di).exists():
+            raise NonValido('strategia da modificare non registrata')
+        return json.dumps({'titolo': titolo, 'condizione': condizione, 'versione_di': versione_di or None}, ensure_ascii=False)
     if regola in ('macchina', 'nome'):
         nome = v.split('|')[0]
         if not NOME_PC.match(nome):

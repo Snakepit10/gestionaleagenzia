@@ -469,6 +469,58 @@ def passa_filtri(s: dict, q, clv, f: dict) -> bool:
             and _dentro_n(clv, f.get('clv_min'), f.get('clv_max')))
 
 
+DOPO_IL_SEGNALE = ('vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
+CONDIZIONE_MASSIMA = 400            # come regole.condizione_ammessa sul nodo
+
+
+def _testo_sql(v) -> str:
+    v = str(v)
+    if any(c in v for c in "'\\;"):
+        raise ValueError(f'valore non ammesso in una strategia: {v}')
+    return "'" + v + "'"
+
+
+def condizione_da_filtri(g: str, f: dict) -> tuple[str | None, str | None]:
+    """I filtri noti al segnale del Backtest scritti come condizione di strategia (stesse colonne ammesse dal nodo):
+    (condizione, None) oppure (None, motivo). Gruppo sempre dentro: modalità e singola/multipla."""
+    modo, tipo, _ = GRUPPI[g]
+    dopo = [k for k in DOPO_IL_SEGNALE if f.get(k) is not None]
+    if dopo:
+        return None, 'i filtri in giallo (valore e limite Pinnacle, CLV) si sanno solo dopo il segnale: toglili per metterla in prova'
+    parti = [f"s.modo = '{modo}'", f"s.tipo = '{tipo}'"]
+    try:
+        for campo in ('servizio', 'sport', 'sharp', 'lega', 'concessionario'):
+            if f.get(campo):
+                parti.append(f"s.{campo} IN ({', '.join(_testo_sql(v) for v in sorted(set(f[campo])))})")
+        if f.get('mercato'):
+            voluti, pezzi = set(f['mercato']), set()
+            for (m,) in Segnale.objects.filter(modo=modo).values_list('mercato').distinct():
+                if m and nome_mercato(m) in voluti:
+                    if '\u00b7' in m:
+                        pezzi.add(('LIKE', m.split('\u00b7')[0] + '\u00b7%'))
+                    elif '-' in m:
+                        pezzi.add(('LIKE', m.split('-')[0] + '-%'))
+                    else:
+                        pezzi.add(('=', m))
+            if not pezzi:
+                return None, 'nessun mercato del registro corrisponde alla scelta'
+            parti.append('(' + ' OR '.join(f"s.mercato {op} {_testo_sql(v)}" for op, v in sorted(pezzi)) + ')')
+        if f.get('periodo'):
+            pp = [f"s.periodo >= 100" if v == 'game' else f"s.periodo = {int(v)}" for v in sorted(set(f['periodo']))]
+            parti.append('(' + ' OR '.join(pp) + ')')
+    except ValueError as e:
+        return None, str(e)
+    for col, lo, hi in (('o.quota_chiesta', 'qmin', 'qmax'), ('s.pct_surebet', 'sb_min', 'sb_max'), ('s.quota_sharp', 'qs_min', 'qs_max')):
+        if f.get(lo) is not None:
+            parti.append(f"{col} >= {f[lo]:g}")
+        if f.get(hi) is not None:
+            parti.append(f"{col} <= {f[hi]:g}")
+    testo = ' AND '.join(parti)
+    if len(testo) > CONDIZIONE_MASSIMA:
+        return None, f'condizione troppo lunga ({len(testo)} caratteri su {CONDIZIONE_MASSIMA}): scegli meno leghe o mercati'
+    return testo, None
+
+
 def filtrato(f: dict) -> bool:
     return any(bool(v) if isinstance(v, list) else v not in (None, '') for v in f.values())
 

@@ -18,6 +18,14 @@
 <div class="card" style="margin-bottom:14px"><h3>{{ info.titolo }}</h3>
 <p class="sub">{{ info.nome }} · {{ info.stato }} · registrata {{ info.registrata }}{% if info.genitore %} · madre {{ info.genitore }}{% endif %}</p>
 {% if info.condizione %}<p style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:6px 0 0;word-break:break-word">{{ info.condizione }}</p>{% endif %}
+{% if info.condizione %}<details class="av" style="margin-top:6px"><summary>Modifica (crea una versione nuova)</summary>
+<form method="post" action="{% url 'valuebet:strategia_nuova' %}">{% csrf_token %}
+<input type="hidden" name="versione_di" value="{{ info.nome }}"><input type="hidden" name="indietro" value="{{ request.get_full_path }}">
+<label class="f">Titolo<input name="titolo" required minlength="3" maxlength="120" value="{{ info.titolo }}" style="width:60%"></label>
+<p class="sub" style="margin:8px 0 4px">Condizione (stesse parole di sopra: s.sport, s.mercato, o.quota_chiesta, …). Più facile: scegli i filtri nel Backtest e premi «Metti in prova» con «Versione nuova di».</p>
+<textarea name="condizione" rows="3" maxlength="400" style="width:100%;background:#222;color:#efefef;border:1px solid #3a3a3a;border-radius:7px;font:12px monospace;padding:6px">{{ info.condizione }}</textarea>
+<div style="margin-top:8px"><button class="btn" type="submit" onclick="return confirm('Creare la versione nuova? La vecchia resta com\'è finché non la togli.')">Salva come versione nuova</button></div>
+</form></details>{% endif %}
 {% if info.pc %}<p class="sub" style="margin-top:8px">Conto del PC (tutti i gruppi, dalla registrazione): {{ info.pc.giocate|intero }} ordini · stima realistica <span class="{{ info.pc.roi_scudo|segno }}">{{ info.pc.roi_scudo|pct100 }}</span> su {{ info.pc.giocate_scudo|num0:0 }} accettate attese · z {{ info.pc.z_scudo|num }} · {{ info.pc.verdetto }}</p>{% endif %}</div>
 <div class="kpi">
 <div class="k"><p>Unità vere</p><b class="{{ r.unita|segno }}">{{ r.unita|num }}</b><small>{{ r.chiuse }} giocate chiuse</small></div>

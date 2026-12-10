@@ -10,6 +10,7 @@ urlpatterns = [
     path('giocate/analisi/', pagine.analisi, name='analisi'),
     path('strategie/', pagine.strategie, name='strategie'),
     path('backtest/', pagine.backtest, name='backtest'),
+    path('strategie/nuova/', pagine.strategia_nuova, name='strategia_nuova'),
     path('comandi/', pagine.comandi, name='comandi'),
     path('sistema/', pagine.sistema, name='sistema'),
     path('casa/', views.home, name='casa'),

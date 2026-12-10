@@ -346,6 +346,32 @@ class Pannello(TestCase):
         anon.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '6'})
         self.assertEqual(Comando.objects.count(), 1)            # senza login niente
 
+    def test_metti_in_prova_e_versione_nuova(self):
+        import json as _j
+        from .models import Comando, Segnale
+        Segnale.objects.create(chiave='PMX|1', modo='PM', tipo='singola', sport='CAL', mercato='OU-TO', rilevato_ms=1)
+        Segnale.objects.create(chiave='PMX|2', modo='PM', tipo='singola', sport='CAL', mercato='Total · Over 2.5', rilevato_ms=1)
+        html = self.client.get('/valuebet/backtest/?g=pm-s&sport=CAL&mercato=Under/Over&qmin=2').content.decode()
+        self.assertIn("s.modo = &#x27;PM&#x27; AND s.tipo = &#x27;singola&#x27; AND s.sport IN (&#x27;CAL&#x27;)", html)
+        self.assertIn('o.quota_chiesta &gt;= 2', html)
+        self.client.post('/valuebet/strategie/nuova/', {'q': 'g=pm-s&sport=CAL&mercato=Under/Over&qmin=2', 'titolo': 'Calcio over'})
+        c = Comando.objects.get()
+        v = _j.loads(c.valore)
+        self.assertEqual((c.tipo, c.gioco, v['titolo'], v['versione_di']), ('strategia_nuova', False, 'Calcio over', None))
+        self.assertIn("s.mercato LIKE 'OU-%' OR s.mercato LIKE 'Total ·%'", v['condizione'])
+        # un filtro noto solo dopo il segnale non entra in una strategia
+        self.client.post('/valuebet/strategie/nuova/', {'q': 'g=pm-s&clv_min=1', 'titolo': 'Con CLV'})
+        self.assertEqual(Comando.objects.count(), 1)
+        # modifica: versione nuova di una strategia registrata, condizione scritta
+        from .models import Strategia
+        Strategia.objects.create(nome='ag-titolare-prova2', titolo='Prova 2', condizione="s.modo = 'PM'")
+        self.client.post('/valuebet/strategie/nuova/', {'versione_di': 'ag-titolare-prova2', 'titolo': 'Prova 3',
+                                                        'condizione': "s.modo = 'PM' AND s.quota_gb >= 2.5"})
+        self.assertEqual(Comando.objects.count(), 2)
+        self.assertEqual(_j.loads(Comando.objects.order_by('-pk').first().valore)['versione_di'], 'ag-titolare-prova2')
+        self.client.post('/valuebet/strategie/nuova/', {'versione_di': 'non-esiste', 'titolo': 'X y z', 'condizione': 's.sport = 1'})
+        self.assertEqual(Comando.objects.count(), 2)
+
     def test_ritiro_da_casa_esito_e_scadenza(self):
         from . import comandi as cmd
         from .models import Comando
