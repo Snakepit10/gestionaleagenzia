@@ -32,6 +32,7 @@ def _link(request, percorso='', **cambi) -> str:
 
 
 def _base(request, sezione: str, g: str, p: conti.Periodo, periodi=True, carta=None) -> dict:
+    attivo = SecondoFattore.objects.filter(utente=request.user, attivo=True).exists()
     """Barra in cima: gruppo, periodo; collegamenti delle sezioni con gruppo e periodo tenuti."""
     tenuti = {k: request.GET[k] for k in TENUTI if request.GET.get(k)}
     qs = ('?' + urlencode(tenuti)) if tenuti else ''
@@ -42,7 +43,7 @@ def _base(request, sezione: str, g: str, p: conti.Periodo, periodi=True, carta=N
         'gruppi': [(k, v[2], _link(request, g=k, s=None), k == g) for k, v in conti.GRUPPI.items()],
         'periodo': p,
         'periodi': [(k, n, _link(request, p=k, da=None, a=None), p.chiave == k) for k, n in conti.PERIODI.items()] if periodi else [],
-        'carta': carta,
+        'carta': carta, 'codice_attivo': attivo,
     }
 
 

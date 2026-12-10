@@ -2,7 +2,7 @@
 
 Il server Valuebet manda qui (POST /valuebet/api/ricevi/, chiave in VALUEBET_CHIAVE) le risposte del suo pannello e la
 pagina stessa. Il titolare entra con il suo utente del gestionale (superuser, eventualmente tra VALUEBET_UTENTI) e un
-codice a tempo. Nella pagina le letture vanno alle istantanee; ogni comando è rifiutato: i comandi restano nel
+codice a tempo (tolto all'ingresso il 10/12/2026: resta per i comandi). Nella pagina le letture vanno alle istantanee; ogni comando è rifiutato: i comandi restano nel
 pannello di casa e su Telegram.
 """
 import gzip
@@ -28,7 +28,6 @@ from .models import Accesso, Istantanea, SecondoFattore
 NOMI = {'pagina', 'stato', 'partite', 'rapporti', 'analisi_stato', 'analisi_schede'}
 MASSIMO_ARRIVO = 8 * 1024 * 1024
 MASSIMO_APERTO = 40 * 1024 * 1024
-VALIDITA_S = 12 * 3600
 ERRORI_MASSIMI = 5
 BLOCCO = timedelta(minutes=15)
 
@@ -44,22 +43,15 @@ def ammesso(user) -> bool:
     return not elenco or user.get_username() in elenco
 
 
-def _verificato(request) -> bool:
-    t = request.session.get('valuebet_2fa_ms', 0)
-    return bool(t) and time.time() * 1000 - t < VALIDITA_S * 1000
-
-
 def protetta(vista):
-    """Utente ammesso + codice a tempo verificato nelle ultime 12 ore."""
+    """Utente ammesso (superuser, eventualmente tra VALUEBET_UTENTI) con il login del gestionale.
+    Il codice a tempo all'ingresso è stato tolto dal titolare il 10/12/2026 («già faccio il login per entrare»):
+    resta solo per ogni comando di gioco (pagine Comandi e Sistema)."""
     @wraps(vista)
     @login_required
     def dentro(request, *a, **k):
         if not ammesso(request.user):
             return HttpResponseForbidden('Sezione riservata.')
-        if not _verificato(request):
-            if request.path.startswith('/valuebet/dati/'):
-                return JsonResponse({'errore': 'Accesso scaduto: ricarica la pagina.'}, status=401)
-            return redirect('valuebet:codice')
         return vista(request, *a, **k)
     return dentro
 
@@ -197,7 +189,7 @@ def codice(request):
             request.session['valuebet_2fa_ms'] = int(time.time() * 1000)
             Accesso.objects.create(utente=request.user, esito='attivato' if primo else 'entrato',
                                    indirizzo=_indirizzo(request))
-            return redirect('valuebet:home')
+            return redirect('valuebet:comandi')
     contesto = {'errore': errore, 'da_attivare': not sf.attivo}
     if not sf.attivo:
         contesto.update(segreto=sf.segreto, otpauth=totp.indirizzo(sf.segreto, request.user.get_username()))

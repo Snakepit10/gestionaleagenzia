@@ -84,10 +84,15 @@ class Accesso(TestCase):
         for u in ('/valuebet/giocate/', '/valuebet/strategie/', '/valuebet/backtest/', '/valuebet/comandi/', '/valuebet/sistema/'):
             self.assertEqual(self.client.get(u).status_code, 403, u)
 
-    def test_senza_codice_niente_dati(self):
+    def test_basta_il_login_per_entrare(self):
+        """Codice a tempo all'ingresso tolto dal titolare il 10/12/2026: resta per i comandi di gioco."""
         self.client.login(username='capo', password='pw-lunga-123')
-        self.assertRedirects(self.client.get('/valuebet/'), '/valuebet/codice/', fetch_redirect_response=False)
-        self.assertEqual(self.client.get('/valuebet/dati/stato/').status_code, 401)
+        self.assertEqual(self.client.get('/valuebet/').status_code, 200)
+        self.assertEqual(self.client.get('/valuebet/dati/stato/').status_code, 200)
+        self.assertIn('attivalo una volta', self.client.get('/valuebet/comandi/').content.decode())
+        from .models import Comando
+        self.client.post('/valuebet/comandi/', {'tipo': 'puntate_ferma', 'codice': '123456'})
+        self.assertEqual(Comando.objects.count(), 0)
 
     def test_codice_sbagliato_e_blocco(self):
         self.client.login(username='capo', password='pw-lunga-123')
@@ -99,10 +104,10 @@ class Accesso(TestCase):
         giusto = totp.codice(sf.segreto, int(time.time() // 30))
         r = self.client.post('/valuebet/codice/', {'codice': giusto})
         self.assertEqual(r.status_code, 200)  # bloccato: resta sulla pagina del codice
-        self.assertEqual(self.client.get('/valuebet/').status_code, 302)
+        self.assertFalse(SecondoFattore.objects.get(utente=self.capo).attivo)
 
     def test_con_codice_pagina_e_dati(self):
-        self.assertRedirects(self.entra_con_codice(), '/valuebet/', fetch_redirect_response=False)
+        self.assertRedirects(self.entra_con_codice(), '/valuebet/comandi/', fetch_redirect_response=False)
         r = self.client.get('/valuebet/casa/')
         self.assertEqual(r.status_code, 200)
         html = r.content.decode()
