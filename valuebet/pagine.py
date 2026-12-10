@@ -202,12 +202,18 @@ def strategie(request):
     """Tutte le strategie del registro: conti veri del gruppo, conti sulla carta dei loro ordini, giudizio del PC.
     Nel dettaglio: giocate e ordini della strategia, grafici e matrici."""
     g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
-    righe = conti.giocate(g, p)
+    f, avanzati, link_pulito = _filtri_segnale(request)
+    f['strategia'] = []
+    righe = conti.giocate(g, p, f)
+    ammessi = conti.ordini_ammessi(g, p, f)
     anche_ritirate = request.GET.get('tutte') == '1'
-    elenco = conti.elenco_strategie(g, p, righe, anche_ritirate)
-    scelta = request.GET.get('s') or (elenco[0]['nome'] if elenco else '')
+    elenco = conti.elenco_strategie(g, p, righe, anche_ritirate, ammessi)
+    scelta = request.GET.get('s') or ''
     if scelta and not any(x['nome'] == scelta for x in elenco):
-        elenco = conti.elenco_strategie(g, p, righe, True)
+        tutte = conti.elenco_strategie(g, p, righe, True, ammessi)
+        elenco = tutte if any(x['nome'] == scelta for x in tutte) else elenco
+    if not any(x['nome'] == scelta for x in elenco):           # strategia di un'altra categoria: la prima di questa
+        scelta = elenco[0]['nome'] if elenco else ''
     for x in elenco:
         x['link'] = _link(request, s=x['nome'], n=None)
         x['scelta'] = x['nome'] == scelta
@@ -215,11 +221,14 @@ def strategie(request):
         'elenco': elenco, 'scelta': scelta, 'anche_ritirate': anche_ritirate,
         'link_ritirate': _link(request, tutte=None if anche_ritirate else '1'),
         'ritirate': Strategia.objects.filter(stato='ritirata').count(),
+        'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito, 'opz': _opzioni(f, conti.scelte_carta(g)),
+        'filtrato': conti.filtrato(f),
+        'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 's', 'tutte', 'vista')],
     }
     if scelta:
         alias = conti.alias_strategie(x['strategia'] for x in righe)
         mie = [x for x in righe if alias.get(x['strategia'], x['strategia']) == scelta]
-        ordini = conti.ordini_strategia(scelta, g, p)
+        ordini = conti.ordini_strategia(scelta, g, p, ammessi)
         carta = sorted((o for o in ordini if o['chiusa']), key=lambda o: o['creato_ms'])
         cc = conti.conti_carta(carta)
         ff = conti.fascia_fortuna(mie)
@@ -344,10 +353,7 @@ def comandi(request):
         except cmd.NonValido as e:
             messages.error(request, f'Non mandato: {e}.')
             return redirect('valuebet:comandi')
-        ok, errore = _codice_ok(request)
-        if not ok:
-            messages.error(request, f'Non mandato: {errore}')
-            return redirect('valuebet:comandi')
+        # niente codice a tempo (tolto dal titolare il 10/12/2026): basta il login e la conferma nella pagina
         c = cmd.crea(tipo, valore, request.user.get_username(), _indirizzo(request))
         messages.success(request, f'«{cmd.CATALOGO[tipo][0]}» mandato a casa (n. {c.pk}): se non lo prende entro 2 minuti scade.')
         return redirect('valuebet:comandi')
@@ -375,9 +381,6 @@ def sistema(request):
                              request.user.get_username(), _indirizzo(request))
                 messages.success(request, f'Ritmo mandato a casa (n. {c.pk}).')
             elif azione in ('aggiungi', 'revoca'):
-                ok, errore = _codice_ok(request)
-                if not ok:
-                    raise cmd.NonValido(errore)
                 if azione == 'aggiungi':
                     m, codice, c = cmd.aggiungi_macchina(request.POST.get('nome', '').strip().lower(), request.POST.get('ruolo', ''),
                                                          request.POST.get('conto', '').strip(), request.user.get_username(),

@@ -1,6 +1,10 @@
 {% extends "valuebet/pannello/base.html" %}{% load vb %}
 {% block titolo %}Strategie{% endblock %}
 {% block corpo %}{% with titolo="Strategie" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
+<form class="card" method="get" style="margin-bottom:14px"><details {% if filtrato %}open{% endif %}><summary style="cursor:pointer"><b>Filtri</b>{% if filtrato %} <span class="pill of">attivi</span>{% endif %} <span class="sub">valgono per l'elenco, le giocate vere e gli ordini di ogni strategia · più valori insieme; nessuno = tutti</span></summary>
+{% for k, v in nascosti %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<div class="fs" style="margin-top:8px">{% include "valuebet/pannello/_filtri_segnale.html" %}</div>
+<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Filtra</button>{% if filtrato %}<a class="btn2" href="{{ link_pulito }}">Togli filtri</a>{% endif %}</div></details></form>
 <div class="grid gl">
 <div class="card"><h3>Strategie</h3><p class="sub">{{ gruppo_nome }} · vere = giocate sul conto · carta = ordini regolati alla quota chiesta</p>
 {% for x in elenco %}<a class="sl {% if x.scelta %}on{% endif %}" href="{{ x.link }}" style="display:block">

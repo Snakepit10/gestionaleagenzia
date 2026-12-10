@@ -449,6 +449,47 @@ def _dentro_n(v, lo, hi) -> bool:
     return v is not None and (lo is None or v >= lo) and (hi is None or v <= hi)
 
 
+def passa_filtri(s: dict, q, clv, f: dict) -> bool:
+    """Un ordine (segnale `s`, quota chiesta `q`, CLV di chiusura) rientra nei filtri del pannello? Scelte multiple
+    (vuoto = tutti) e intervalli; comune a Backtest e Strategie."""
+    def scelto(campo, valore):
+        sc = f.get(campo)
+        return not sc or valore in sc
+    if not (scelto('servizio', s['servizio']) and scelto('sport', s['sport']) and scelto('sharp', s['sharp'])
+            and scelto('lega', s['lega']) and scelto('mercato', nome_mercato(s['mercato']))
+            and scelto('periodo', chiave_periodo(s['periodo'])) and scelto('concessionario', s['concessionario'])):
+        return False
+    valore = (q / s['pin_nvp'] - 1) * 100 if q and s['pin_nvp'] else None
+    clv = clv * 100 if clv is not None else None
+    return (_dentro_n(q, f.get('qmin'), f.get('qmax')) and _dentro_n(s['pct_surebet'], f.get('sb_min'), f.get('sb_max'))
+            and _dentro_n(s['quota_sharp'], f.get('qs_min'), f.get('qs_max'))
+            and _dentro_n(valore, f.get('vp_min'), f.get('vp_max')) and _dentro_n(s['pin_limite'], f.get('lim_min'), None)
+            and _dentro_n(clv, f.get('clv_min'), f.get('clv_max')))
+
+
+def filtrato(f: dict) -> bool:
+    return any(bool(v) if isinstance(v, list) else v not in (None, '') for v in f.values())
+
+
+def ordini_ammessi(g: str, p: Periodo, f: dict) -> set | None:
+    """Gli ordini del gruppo e periodo che rientrano nei filtri (None = nessun filtro, valgono tutti)."""
+    if not filtrato(f):
+        return None
+    modo = GRUPPI[g][0]
+    qs = Ordine.objects.all()
+    if p.dal_ms is not None:
+        qs = qs.filter(creato_ms__gte=p.dal_ms)
+    if p.al_ms is not None:
+        qs = qs.filter(creato_ms__lt=p.al_ms)
+    seg = {r[0]: dict(zip(CAMPI_S, r)) for r in Segnale.objects.filter(modo=modo).values_list(*CAMPI_S)}
+    fuori = set()
+    for o, k, q, clv in qs.values_list('ordine', 'chiave', 'quota_chiesta', 'clv_chiusura'):
+        s = seg.get(k)
+        if s and passa_filtri(s, q or s['quota_gb'], clv, f):
+            fuori.add(str(o))
+    return fuori
+
+
 def carta(g: str, p: Periodo, f: dict, ordini_di: set | None = None) -> list[dict]:
     """Ordini regolati sulla carta del gruppo (simulati e veri, tutti alla quota chiesta e a puntata fissa: mai le giocate
     vere), con i filtri noti al segnale.
@@ -465,25 +506,12 @@ def carta(g: str, p: Periodo, f: dict, ordini_di: set | None = None) -> list[dic
     sq = Segnale.objects.filter(modo=modo)
     seg = {r[0]: dict(zip(CAMPI_S, r)) for r in sq.values_list(*CAMPI_S)}
     out = []
-    def scelto(campo, valore):
-        sc = f.get(campo)
-        return not sc or valore in sc
     for o in ordini:
         s = seg.get(o['chiave'])
         if not s or (s['tipo'] or ('multipla' if o['chiave'].startswith('PM|PTM') else 'singola')) != tipo:
             continue
-        if not (scelto('servizio', s['servizio']) and scelto('sport', s['sport']) and scelto('sharp', s['sharp'])
-                and scelto('lega', s['lega']) and scelto('mercato', nome_mercato(s['mercato']))
-                and scelto('periodo', chiave_periodo(s['periodo']))
-                and scelto('concessionario', s['concessionario'])):
-            continue
         q = o['quota_chiesta'] or s['quota_gb']
-        valore = (q / s['pin_nvp'] - 1) * 100 if q and s['pin_nvp'] else None
-        clv = o['clv_chiusura'] * 100 if o['clv_chiusura'] is not None else None
-        if not (_dentro_n(q, f.get('qmin'), f.get('qmax')) and _dentro_n(s['pct_surebet'], f.get('sb_min'), f.get('sb_max'))
-                and _dentro_n(s['quota_sharp'], f.get('qs_min'), f.get('qs_max'))
-                and _dentro_n(valore, f.get('vp_min'), f.get('vp_max')) and _dentro_n(s['pin_limite'], f.get('lim_min'), None)
-                and _dentro_n(clv, f.get('clv_min'), f.get('clv_max'))):
+        if not passa_filtri(s, q, o['clv_chiusura'], f):
             continue
         o.update(s, quota=q, unita=o['profitto_carta'] / (o['importo'] or 1), t_ms=o['creato_ms'], chiusa=True, clv=o['clv_chiusura'])
         out.append(o)
@@ -577,7 +605,25 @@ def ordini_del_gruppo(g: str, p: Periodo, nomi=None) -> dict:
     return {k: [info[o] for o in v if nel_gruppo(o)] for k, v in per.items()}
 
 
-def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False) -> list[dict]:
+def nel_gruppo(g: str, alias: dict | None = None) -> set:
+    """Le strategie che appartengono al gruppo (live/prematch × singole/multiple): la condizione non nomina un'altra
+    modalità e, su tutto lo storico, hanno almeno un ordine o una giocata vera del gruppo."""
+    import re
+    modo, tipo, _ = GRUPPI[g]
+    tutto = Periodo('tutto', PERIODI['tutto'], None, None)
+    con = {k for k, v in ordini_del_gruppo(g, tutto).items() if v}
+    vere = Giocata.objects.filter(modo=modo, tipo=tipo).values_list('strategia', flat=True).distinct()
+    alias = alias if alias is not None else alias_strategie(vere)
+    con |= {alias.get(x, x) for x in vere if x}
+    fuori = set()
+    for nome, cond in Strategia.objects.filter(nome__in=con).values_list('nome', 'condizione'):
+        modi = set(re.findall(r"s\.modo\s*=\s*'(LV|PM)'", cond or ''))
+        if not modi or modo in modi:
+            fuori.add(nome)
+    return fuori
+
+
+def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False, ammessi: set | None = None) -> list[dict]:
     """Tutte le strategie del registro (le ritirate solo se chieste), ognuna con i conti veri del gruppo, i conti sulla
     carta dei suoi ordini e il giudizio del PC. Prima le autorizzate, poi per numero di ordini."""
     qs = Strategia.objects.all() if anche_ritirate else Strategia.objects.exclude(stato='ritirata')
@@ -586,9 +632,14 @@ def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False
     for r in righe:
         vere[alias.get(r['strategia'], r['strategia'])].append(r)
     ordini = ordini_del_gruppo(g, p)
+    dentro = nel_gruppo(g, alias)
+    if ammessi is not None:
+        ordini = {k: [o for o in v if str(o[0]) in ammessi] for k, v in ordini.items()}
     pc = valutazione_pc()
     fuori = []
     for st in qs:
+        if st.nome not in dentro:
+            continue
         oo = ordini.get(st.nome, [])
         regolati = [o for o in oo if o[4] is not None and o[3] in ('W', 'L', 'P', 'HW', 'HL')]
         u = sum(o[4] / (o[5] or 1) for o in regolati)
@@ -602,11 +653,13 @@ def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False
     return fuori
 
 
-def ordini_strategia(nome: str, g: str, p: Periodo) -> list[dict]:
+def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None) -> list[dict]:
     """Gli ordini (veri e sulla carta) di una strategia nel gruppo e periodo, con partita, mercato, esito sulla carta,
     tentativi e giocata. Dal più recente."""
     modo, tipo, _ = GRUPPI[g]
     ids = set(StrategiaOrdine.objects.filter(strategia=nome).values_list('ordine', flat=True))
+    if ammessi is not None:
+        ids &= ammessi
     qs = Ordine.objects.filter(ordine__in=ids)
     if p.dal_ms is not None:
         qs = qs.filter(creato_ms__gte=p.dal_ms)

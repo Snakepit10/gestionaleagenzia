@@ -1,17 +1,16 @@
 {% extends "valuebet/pannello/base.html" %}{% load vb %}
 {% block titolo %}Comandi{% endblock %}
-{% block corpo %}<div class="bar"><h1>Comandi</h1><span class="info">ogni comando di gioco chiede un codice a tempo nuovo · il nodo di casa lo prende e lo controlla come su Telegram · scade dopo 2 minuti</span></div>
+{% block corpo %}<div class="bar"><h1>Comandi</h1><span class="info">ogni comando chiede una conferma nella pagina · il nodo di casa lo prende e lo controlla come su Telegram · scade dopo 2 minuti</span></div>
 <div class="grid g2">
 <div class="col">
 {% for nome, voci in gruppi_cmd %}<div class="card"><h3>{{ nome }}</h3>
-{% for tipo, etichetta, regola in voci %}<form class="cmd" method="post">{% csrf_token %}<input type="hidden" name="tipo" value="{{ tipo }}">
+{% for tipo, etichetta, regola in voci %}<form class="cmd" method="post" onsubmit="return confirm('Mandare «{{ etichetta|escapejs }}» a casa?')">{% csrf_token %}<input type="hidden" name="tipo" value="{{ tipo }}">
 <span class="n">{{ etichetta }}</span>
 {% if regola == 'euro' %}<input name="valore" size="4" inputmode="numeric" placeholder="€" required>
 {% elif regola == 'limite' %}<input name="valore" size="8" placeholder="numero o infinito" required>
 {% elif regola == 'pct' %}<input name="valore" size="6" placeholder="% o base" required>
 {% elif regola == 'strategia' %}<select name="valore" required><option value="">strategia…</option>{% for n, t, aut in strategie %}<option value="{{ n }}">{{ t|default:n|truncatechars:50 }}{% if aut %} · attiva{% endif %}</option>{% endfor %}</select>
 {% elif regola %}<select name="valore">{% for v in regola %}<option value="{{ v }}">{{ v }}</option>{% endfor %}</select>{% endif %}
-<input name="codice" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="codice" required>
 <button class="btn {% if 'ferma' in tipo or 'spegni' in tipo or tipo == 'togli' %}ro{% endif %}" type="submit">Manda</button></form>
 {% endfor %}</div>{% endfor %}
 </div>

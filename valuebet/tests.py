@@ -90,9 +90,7 @@ class Accesso(TestCase):
         self.assertEqual(self.client.get('/valuebet/').status_code, 200)
         self.assertEqual(self.client.get('/valuebet/dati/stato/').status_code, 200)
         self.assertNotIn('attivalo una volta', self.client.get('/valuebet/comandi/').content.decode())
-        from .models import Comando
-        self.client.post('/valuebet/comandi/', {'tipo': 'puntate_ferma', 'codice': '123456'})
-        self.assertEqual(Comando.objects.count(), 0)
+        self.assertNotIn('name="codice"', self.client.get('/valuebet/comandi/').content.decode())
 
     def test_codice_sbagliato_e_blocco(self):
         self.client.login(username='capo', password='pw-lunga-123')
@@ -253,6 +251,7 @@ class Pannello(TestCase):
         righe = [{'strategia': 'ag-senza-giocate', 'ordine': 'c0'}, {'strategia': 'ag-senza-giocate', 'ordine': 'c1'}]
         magazzino.scrivi('strategia_ordine', righe)
         magazzino.scrivi('strategia_ordine', righe)          # due volte: nessun doppione
+        magazzino.scrivi('strategia_ordine', [{'strategia': 'ag-vecchia', 'ordine': 'c0'}])
         r = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto')
         html = r.content.decode()
         self.assertIn('Strategia senza giocate', html)
@@ -263,6 +262,22 @@ class Pannello(TestCase):
         self.assertIn('Ordini (2)', html)
         self.assertIn('−0,5', html)                           # carta: +0,5 − 1,0
         self.assertIn('Matrice sulla carta', html)
+
+    def test_strategie_solo_della_categoria(self):
+        from .models import Strategia
+        Strategia.objects.create(nome='ag-solo-pm', titolo='Solo prematch', condizione="s.modo = 'PM'")
+        Strategia.objects.create(nome='ag-solo-lv', titolo='Solo live', condizione="s.modo = 'LV'")
+        from . import magazzino
+        magazzino.scrivi('strategia_ordine', [{'strategia': 'ag-solo-pm', 'ordine': 'c0'}, {'strategia': 'ag-solo-lv', 'ordine': 'c2'}])
+        pm = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto').content.decode()
+        lv = self.client.get('/valuebet/strategie/?g=lv-s&p=tutto').content.decode()
+        self.assertIn('Solo prematch', pm)
+        self.assertNotIn('Solo live', pm)
+        self.assertIn('Solo live', lv)
+        self.assertNotIn('Solo prematch', lv)
+        self.assertNotIn('Solo prematch', self.client.get('/valuebet/strategie/?g=pm-m&p=tutto').content.decode())
+        html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-solo-pm&sport=CAL').content.decode()
+        self.assertIn('Ordini (0)', html)                     # filtro sport: l'ordine c0 è di basket
 
     def test_backtest_solo_carta_del_gruppo(self):
         r = self.client.get('/valuebet/backtest/?g=pm-s')
@@ -293,21 +308,19 @@ class Pannello(TestCase):
         sf = SecondoFattore.objects.get(utente=self.capo)
         return totp.codice(sf.segreto, sf.ultimo_passo + 1)
 
-    def test_comando_di_gioco_vuole_il_codice(self):
+    def test_comando_senza_codice_ma_con_le_regole(self):
+        """Codice a tempo tolto dai comandi dal titolare il 10/12/2026: restano login e controllo dei valori."""
         from .models import Comando
-        self.client.post('/valuebet/comandi/', {'tipo': 'puntate_ferma', 'codice': '000000'})
+        self.client.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '9999'})
+        self.assertEqual(Comando.objects.count(), 0)            # valore fuori regola
+        self.client.post('/valuebet/comandi/', {'tipo': 'testo_libero', 'valore': '/ferma'})
         self.assertEqual(Comando.objects.count(), 0)
-        self.client.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '9999', 'codice': self.codice_nuovo()})
-        self.assertEqual(Comando.objects.count(), 0)            # valore fuori regola: nemmeno il codice si consuma
-        self.client.post('/valuebet/comandi/', {'tipo': 'testo_libero', 'valore': '/ferma', 'codice': self.codice_nuovo()})
-        self.assertEqual(Comando.objects.count(), 0)
-        self.client.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '5', 'codice': self.codice_nuovo()})
+        self.client.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '5'})
         c = Comando.objects.get()
         self.assertEqual((c.tipo, c.valore, c.gioco, c.stato), ('importo', '5', True, 'attesa'))
-        # lo stesso codice non vale una seconda volta
-        sf = SecondoFattore.objects.get(utente=self.capo)
-        self.client.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '6', 'codice': totp.codice(sf.segreto, sf.ultimo_passo)})
-        self.assertEqual(Comando.objects.count(), 1)
+        anon = self.client_class()
+        anon.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '6'})
+        self.assertEqual(Comando.objects.count(), 1)            # senza login niente
 
     def test_ritiro_da_casa_esito_e_scadenza(self):
         from . import comandi as cmd
@@ -331,7 +344,7 @@ class Pannello(TestCase):
 
     def test_pc_nuovo_codice_una_volta_e_ritmo_senza_codice(self):
         from .models import Comando, Macchina, Ritmo
-        r = self.client.post('/valuebet/sistema/', {'azione': 'aggiungi', 'nome': 'ufficio-2', 'ruolo': 'operaio', 'codice': self.codice_nuovo()},
+        r = self.client.post('/valuebet/sistema/', {'azione': 'aggiungi', 'nome': 'ufficio-2', 'ruolo': 'operaio'},
                              follow=True)
         m = Macchina.objects.get(nome='ufficio-2')
         html = r.content.decode()
@@ -341,7 +354,7 @@ class Pannello(TestCase):
         self.assertEqual(m.impronta, cmd.impronta(codice))
         self.assertNotIn(codice, Comando.objects.get(tipo='macchina_aggiungi').valore)
         self.assertNotIn(codice, self.client.get('/valuebet/sistema/').content.decode())   # mostrato una volta
-        self.client.post('/valuebet/sistema/', {'azione': 'aggiungi', 'nome': 'cassa', 'ruolo': 'esecutore', 'codice': self.codice_nuovo()})
+        self.client.post('/valuebet/sistema/', {'azione': 'aggiungi', 'nome': 'cassa', 'ruolo': 'esecutore'})
         self.assertFalse(Macchina.objects.filter(nome='cassa').exists())   # l'esecutore vuole il punto di gioco
         anon = self.client_class()
         corpo = {'macchine': [{'nome': 'ufficio-2', 'stato': 'attiva', 'battito_ms': 5, 'schede': 4},

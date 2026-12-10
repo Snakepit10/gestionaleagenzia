@@ -14,7 +14,7 @@
 <td>{% if x.m.dettagli.memoria_libera_mb %}{{ x.m.dettagli.memoria_libera_mb|intero }}/{{ x.m.dettagli.memoria_mb|intero }} MB{% else %}—{% endif %}</td>
 <td>{{ x.m.dettagli.schede|default:"—" }}</td><td class="l">{{ x.battito }}</td>
 <td>{% if x.m.stato != 'revocata' %}<form method="post" style="display:flex;gap:4px">{% csrf_token %}<input type="hidden" name="azione" value="revoca"><input type="hidden" name="nome" value="{{ x.m.nome }}">
-<input name="codice" inputmode="numeric" maxlength="6" placeholder="codice" required style="width:80px"><button class="btn2" type="submit">revoca</button></form>{% endif %}</td></tr>
+<button class="btn2" type="submit">revoca</button></form>{% endif %}</td></tr>
 {% empty %}<tr><td class="l" colspan="7">Nessun PC aggiunto dal sito.</td></tr>{% endfor %}</table></div></div>
 <div class="card"><h3>Ritmo per sito</h3><p class="sub">uno per sito per tutto il sistema, qualunque PC e rete legga: più macchine portano copertura e memoria, non più richieste. Alzalo guardando i rifiuti.</p><div class="tab"><table>
 <tr><th class="l">Sito</th><th class="l">Modulo</th><th>Al minuto</th><th>Usato</th><th>Rifiuti 1 h</th><th class="l">Cambia</th></tr>
@@ -29,7 +29,6 @@
 <label class="f">Nome<input name="nome" placeholder="es. ufficio-2" required></label>
 <label class="f">Ruolo<select name="ruolo"><option value="operaio">operaio</option><option value="esecutore">esecutore</option><option value="entrambi">entrambi</option></select></label>
 <label class="f">Punto di gioco<input name="conto" placeholder="solo per l'esecutore"></label>
-<label class="f">Codice a tempo<input name="codice" inputmode="numeric" maxlength="6" required style="width:92px"></label>
 <p style="margin:12px 0 0"><button class="btn" type="submit">Crea il codice del PC</button></p></form>
 <div class="card"><h3>Nodo di casa</h3><p class="sub">{% if nodo %}ultimo stato alle {{ nodo.quando }}{% else %}nessuno stato ricevuto{% endif %}</p>
 <p class="info">Il nodo tiene coda, registro, cancello e calcolo; Railway non lo raggiunge mai: è il nodo a venire a prendere i comandi.</p></div>
