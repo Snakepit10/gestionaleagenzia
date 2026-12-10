@@ -1,0 +1,9 @@
+{% load vb %}<div class="tab"><table>
+<tr><th class="l">Quando</th><th class="l">Partita</th><th class="l">Strategia</th><th>Quota</th><th>Importo</th><th>Esito</th><th>Unità</th><th>CLV</th></tr>
+{% for x in elenco %}<tr><td class="l">{{ x.quando }}</td>
+<td class="l w"><span class="dot" style="background:{{ x.colore }}"></span>{{ x.evento|truncatechars:48 }}<br><small style="color:#878787">{{ x.etichetta }}{% if x.sport_nome %} · {{ x.sport_nome }} · {{ x.mercato_nome }}{% endif %}</small></td>
+<td class="l" style="color:#9c9c9c">{{ x.strategia|truncatechars:26 }}</td><td>{{ x.quota|num0 }}</td><td>{{ x.importo|num0:0 }} €</td>
+<td><span class="pill {% if x.esito == 'W' or x.esito == 'HW' %}ok{% elif x.esito == 'L' or x.esito == 'HL' %}ko{% else %}at{% endif %}">{{ x.esito_nome }}</span></td>
+<td class="{{ x.unita|segno }}">{% if x.unita is not None %}{{ x.unita|num:2 }}{% endif %}</td>
+<td>{{ x.clv|pct100 }}</td></tr>
+{% empty %}<tr><td class="l" colspan="8">Nessuna giocata.</td></tr>{% endfor %}</table></div>

@@ -1,0 +1,40 @@
+{% extends "valuebet/pannello/base.html" %}{% load vb %}
+{% block titolo %}Sistema{% endblock %}
+{% block corpo %}<div class="bar"><h1>Sistema</h1><span class="info">i PC client fanno l'esecutore, l'operaio o entrambi · nodo e calcolo restano a casa</span></div>
+{% if codice_pc %}<div class="card" style="border-color:#338ced;margin-bottom:14px"><h3>Codice per {{ codice_pc.0 }}</h3>
+<p style="font-size:24px;letter-spacing:3px;font-weight:700;margin:6px 0">{{ codice_pc.1 }}</p>
+<p class="sub">Scrivilo nel programma del PC nuovo. Vale una volta sola, fino alle {{ codice_scade }}; non verrà più mostrato.</p></div>{% endif %}
+<div class="grid g2">
+<div class="col">
+<div class="card"><h3>Macchine</h3><p class="sub">battito ogni 5 s: se tace da 30 s il nodo non le usa</p><div class="tab"><table>
+<tr><th class="l">PC</th><th class="l">Ruolo</th><th class="l">Stato</th><th>Memoria</th><th>Schede</th><th class="l">Battito</th><th></th></tr>
+{% for x in macchine %}<tr><td class="l">{{ x.m.nome }}{% if x.m.conto %}<br><small style="color:#9c9c9c">{{ x.m.conto }}</small>{% endif %}{% if x.m.dettagli.lavoro %}<br><small style="color:#9c9c9c">{{ x.m.dettagli.lavoro|truncatechars:40 }}</small>{% endif %}</td>
+<td class="l">{{ x.m.ruolo }}</td>
+<td class="l">{% if x.m.stato == 'revocata' %}<span class="pill ko">revocata</span>{% elif x.m.stato == 'in_attesa' %}<span class="pill of">{% if x.scaduto %}codice scaduto{% else %}aspetta il codice{% endif %}</span>{% elif x.vivo %}<span class="pill ok">attiva</span>{% else %}<span class="pill ko">muta</span>{% endif %}</td>
+<td>{% if x.m.dettagli.memoria_libera_mb %}{{ x.m.dettagli.memoria_libera_mb|intero }}/{{ x.m.dettagli.memoria_mb|intero }} MB{% else %}—{% endif %}</td>
+<td>{{ x.m.dettagli.schede|default:"—" }}</td><td class="l">{{ x.battito }}</td>
+<td>{% if x.m.stato != 'revocata' %}<form method="post" style="display:flex;gap:4px">{% csrf_token %}<input type="hidden" name="azione" value="revoca"><input type="hidden" name="nome" value="{{ x.m.nome }}">
+<input name="codice" inputmode="numeric" maxlength="6" placeholder="codice" required style="width:80px"><button class="btn2" type="submit">revoca</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td class="l" colspan="7">Nessun PC aggiunto dal sito.</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h3>Ritmo per sito</h3><p class="sub">uno per sito per tutto il sistema, qualunque PC e rete legga: più macchine portano copertura e memoria, non più richieste. Alzalo guardando i rifiuti.</p><div class="tab"><table>
+<tr><th class="l">Sito</th><th class="l">Modulo</th><th>Al minuto</th><th>Usato</th><th>Rifiuti 1 h</th><th class="l">Cambia</th></tr>
+{% for r in ritmi %}<tr><td class="l w">{{ r.sito }}{% if r.nota %}<br><small style="color:#9c9c9c">{{ r.nota }}</small>{% endif %}</td><td class="l">{{ r.modulo }}</td>
+<td>{{ r.al_minuto|floatformat:0 }}</td><td>{% if r.uso is not None %}{% widthratio r.uso 1 100 %}%{% else %}—{% endif %}</td><td class="{% if r.rifiuti %}neg{% endif %}">{{ r.rifiuti }}</td>
+<td class="l">{% if r.minimo is not None and r.minimo == r.massimo %}<span class="pill at">fisso</span>{% else %}<form method="post" style="display:flex;gap:4px">{% csrf_token %}<input type="hidden" name="azione" value="ritmo"><input type="hidden" name="sito" value="{{ r.sito }}">
+<input name="al_minuto" style="width:70px" placeholder="{{ r.minimo|floatformat:0 }}–{{ r.massimo|floatformat:0 }}" required><button class="btn2" type="submit">ok</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td class="l" colspan="6">Il nodo non ha ancora dichiarato i siti dei moduli.</td></tr>{% endfor %}</table></div></div>
+</div>
+<div class="col">
+<form class="card" method="post">{% csrf_token %}<input type="hidden" name="azione" value="aggiungi"><h3>Aggiungi un PC</h3><p class="sub">nasce in attesa: diventa attivo quando il programma del PC usa il codice</p>
+<label class="f">Nome<input name="nome" placeholder="es. ufficio-2" required></label>
+<label class="f">Ruolo<select name="ruolo"><option value="operaio">operaio</option><option value="esecutore">esecutore</option><option value="entrambi">entrambi</option></select></label>
+<label class="f">Punto di gioco<input name="conto" placeholder="solo per l'esecutore"></label>
+<label class="f">Codice a tempo<input name="codice" inputmode="numeric" maxlength="6" required style="width:92px"></label>
+<p style="margin:12px 0 0"><button class="btn" type="submit">Crea il codice del PC</button></p></form>
+<div class="card"><h3>Nodo di casa</h3><p class="sub">{% if nodo %}ultimo stato alle {{ nodo.quando }}{% else %}nessuno stato ricevuto{% endif %}</p>
+<p class="info">Il nodo tiene coda, registro, cancello e calcolo; Railway non lo raggiunge mai: è il nodo a venire a prendere i comandi.</p></div>
+<div class="card"><h3>Registro del sistema</h3><div class="tab"><table>
+{% for x in registro %}<tr><td class="l">{{ x.quando }}</td><td class="l w">{{ x.etichetta }} · {{ x.valore|truncatechars:28 }}</td><td class="l"><span class="pill {% if x.c.stato == 'fatto' %}ok{% elif x.c.stato == 'rifiutato' or x.c.stato == 'scaduto' %}ko{% else %}of{% endif %}">{{ x.stato_nome }}</span></td></tr>
+{% empty %}<tr><td class="l">Nessun comando di sistema.</td></tr>{% endfor %}</table></div></div>
+</div></div>
+{% endblock %}

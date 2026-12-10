@@ -81,6 +81,8 @@ class Accesso(TestCase):
         self.client.login(username='op', password='pw-lunga-123')
         self.assertEqual(self.client.get('/valuebet/').status_code, 403)
         self.assertEqual(self.client.get('/valuebet/dati/stato/').status_code, 403)
+        for u in ('/valuebet/giocate/', '/valuebet/strategie/', '/valuebet/backtest/', '/valuebet/comandi/', '/valuebet/sistema/'):
+            self.assertEqual(self.client.get(u).status_code, 403, u)
 
     def test_senza_codice_niente_dati(self):
         self.client.login(username='capo', password='pw-lunga-123')
@@ -101,7 +103,7 @@ class Accesso(TestCase):
 
     def test_con_codice_pagina_e_dati(self):
         self.assertRedirects(self.entra_con_codice(), '/valuebet/', fetch_redirect_response=False)
-        r = self.client.get('/valuebet/')
+        r = self.client.get('/valuebet/casa/')
         self.assertEqual(r.status_code, 200)
         html = r.content.decode()
         self.assertIn('sola lettura', html)
@@ -159,3 +161,137 @@ class Magazzino(TestCase):
         t = self.client.get('/valuebet/api/totali/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()
         self.assertEqual((t['giocata']['righe'], t['giocata']['profitto'], t['giocata']['unita']), (2, 0.0, 0.0))
         self.assertEqual(t['giocata']['per_servizio']['ev_alpha'], {'righe': 1, 'profitto': 5.0, 'unita': 1.0})
+
+
+@override_settings(VALUEBET_CHIAVE=CHIAVE, VALUEBET_UTENTI=[])
+class Pannello(TestCase):
+    """Pagine del pannello sul magazzino (intervento 5): gruppi e vero/carta mai sommati."""
+
+    def setUp(self):
+        from .models import Giocata, Ordine, Segnale, Strategia
+        self.capo = User.objects.create_superuser('capo', 'c@example.com', 'pw-lunga-123')
+        self.client.login(username='capo', password='pw-lunga-123')
+        self.client.get('/valuebet/codice/')
+        sf = SecondoFattore.objects.get(utente=self.capo)
+        self.client.post('/valuebet/codice/', {'codice': totp.codice(sf.segreto, int(time.time() // 30))})
+        adesso = int(time.time() * 1000)
+        Strategia.objects.create(nome='EV Alpha', titolo='EV Alpha · tutto', autorizzata_ms=1)
+        for i, (modo, tipo, esito, u) in enumerate([('PM', 'singola', 'W', 0.8), ('PM', 'singola', 'L', -1.0),
+                                                     ('LV', 'singola', 'W', 5.0), ('PM', 'multipla', 'L', -1.0)]):
+            k = f'{modo}|{i}'
+            Segnale.objects.create(chiave=k, servizio='ev_alpha', modo=modo, tipo=tipo, sport='CAL', mercato='1X2-1',
+                                   evento=f'Partita {i}', rilevato_ms=adesso - 1000)
+            Ordine.objects.create(ordine=f'o{i}', chiave=k, modalita='reale', creato_ms=adesso - 900, clv_chiusura=0.02, nvp_chiusura=1.9)
+            Giocata.objects.create(giocata=i, ordine=f'o{i}', chiave=k, servizio='ev_alpha', tipo=tipo, modo=modo,
+                                   strategia='EV Alpha', quota=1.8, importo=1, piazzata_ms=adesso - 800, esito=esito,
+                                   profitto=u, unita=u)
+        for i, (modo, u) in enumerate([('PM', 0.5), ('PM', -1.0), ('LV', 9.0)]):
+            k = f'C{modo}|{i}'
+            Segnale.objects.create(chiave=k, servizio='betburger', modo=modo, tipo='singola', sport='BAS', mercato='OU-TO',
+                                   quota_gb=2.0, rilevato_ms=adesso - 1000)
+            Ordine.objects.create(ordine=f'c{i}', chiave=k, modalita='simulazione', creato_ms=adesso - 900, importo=20,
+                                  esito_carta='W' if u > 0 else 'L', profitto_carta=u * 20, quota_chiesta=2.0)
+
+    def test_giocate_solo_del_gruppo(self):
+        r = self.client.get('/valuebet/?g=pm-s&p=tutto')
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn('−0,2', html)          # 0,8 − 1,0: solo prematch singole
+        self.assertNotIn('+4,8', html)       # mai insieme al live
+        r = self.client.get('/valuebet/?g=lv-s&p=tutto')
+        self.assertIn('+5,0', r.content.decode())
+
+    def test_lista_filtri(self):
+        r = self.client.get('/valuebet/giocate/?g=pm-s&p=tutto&esito=W')
+        html = r.content.decode()
+        self.assertIn('Partita 0', html)
+        self.assertNotIn('Partita 1', html)
+
+    def test_strategia(self):
+        r = self.client.get('/valuebet/strategie/?g=pm-s&s=EV+Alpha')
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('fascia della fortuna', r.content.decode())
+
+    def test_backtest_solo_carta_del_gruppo(self):
+        r = self.client.get('/valuebet/backtest/?g=pm-s')
+        html = r.content.decode()
+        self.assertIn('−0,5', html)          # 0,5 − 1,0 sulla carta prematch
+        self.assertNotIn('+8,5', html)       # il live resta fuori
+        self.assertEqual(self.client.get('/valuebet/backtest/?g=pm-s&sport=CAL').status_code, 200)
+
+    def test_comandi_e_sistema(self):
+        for u in ('/valuebet/comandi/', '/valuebet/sistema/'):
+            self.assertEqual(self.client.get(u).status_code, 200)
+
+    def codice_nuovo(self):
+        """Un codice a tempo non ancora usato (il passo successivo: la verifica ammette uno avanti)."""
+        sf = SecondoFattore.objects.get(utente=self.capo)
+        return totp.codice(sf.segreto, sf.ultimo_passo + 1)
+
+    def test_comando_di_gioco_vuole_il_codice(self):
+        from .models import Comando
+        self.client.post('/valuebet/comandi/', {'tipo': 'puntate_ferma', 'codice': '000000'})
+        self.assertEqual(Comando.objects.count(), 0)
+        self.client.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '9999', 'codice': self.codice_nuovo()})
+        self.assertEqual(Comando.objects.count(), 0)            # valore fuori regola: nemmeno il codice si consuma
+        self.client.post('/valuebet/comandi/', {'tipo': 'testo_libero', 'valore': '/ferma', 'codice': self.codice_nuovo()})
+        self.assertEqual(Comando.objects.count(), 0)
+        self.client.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '5', 'codice': self.codice_nuovo()})
+        c = Comando.objects.get()
+        self.assertEqual((c.tipo, c.valore, c.gioco, c.stato), ('importo', '5', True, 'attesa'))
+        # lo stesso codice non vale una seconda volta
+        sf = SecondoFattore.objects.get(utente=self.capo)
+        self.client.post('/valuebet/comandi/', {'tipo': 'importo', 'valore': '6', 'codice': totp.codice(sf.segreto, sf.ultimo_passo)})
+        self.assertEqual(Comando.objects.count(), 1)
+
+    def test_ritiro_da_casa_esito_e_scadenza(self):
+        from . import comandi as cmd
+        from .models import Comando
+        c = cmd.crea('autorizza', 'EV Alpha', 'capo')
+        vecchio = cmd.crea('puntate_ferma', '', 'capo')
+        Comando.objects.filter(pk=vecchio.pk).update(scade_ms=1)
+        anon = self.client_class()
+        self.assertEqual(anon.get('/valuebet/api/comandi/').status_code, 401)
+        r = anon.get('/valuebet/api/comandi/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()
+        self.assertEqual([x['id'] for x in r['comandi']], [c.pk])
+        self.assertEqual(anon.get('/valuebet/api/comandi/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()['comandi'], [])
+        self.assertEqual(Comando.objects.get(pk=vecchio.pk).stato, 'scaduto')
+        r = anon.post(f'/valuebet/api/comandi/{c.pk}/esito/', data=json.dumps({'ok': True, 'testo': 'fatto'}),
+                      content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Comando.objects.get(pk=c.pk).stato, 'fatto')
+        r = anon.post(f'/valuebet/api/comandi/{c.pk}/esito/', data=json.dumps({'ok': False}),
+                      content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        self.assertEqual(r.status_code, 409)                     # un esito solo
+
+    def test_pc_nuovo_codice_una_volta_e_ritmo_senza_codice(self):
+        from .models import Comando, Macchina, Ritmo
+        r = self.client.post('/valuebet/sistema/', {'azione': 'aggiungi', 'nome': 'ufficio-2', 'ruolo': 'operaio', 'codice': self.codice_nuovo()},
+                             follow=True)
+        m = Macchina.objects.get(nome='ufficio-2')
+        html = r.content.decode()
+        import re
+        codice = re.search(r'([A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4})', html).group(1)
+        from . import comandi as cmd
+        self.assertEqual(m.impronta, cmd.impronta(codice))
+        self.assertNotIn(codice, Comando.objects.get(tipo='macchina_aggiungi').valore)
+        self.assertNotIn(codice, self.client.get('/valuebet/sistema/').content.decode())   # mostrato una volta
+        self.client.post('/valuebet/sistema/', {'azione': 'aggiungi', 'nome': 'cassa', 'ruolo': 'esecutore', 'codice': self.codice_nuovo()})
+        self.assertFalse(Macchina.objects.filter(nome='cassa').exists())   # l'esecutore vuole il punto di gioco
+        anon = self.client_class()
+        corpo = {'macchine': [{'nome': 'ufficio-2', 'stato': 'attiva', 'battito_ms': 5, 'schede': 4},
+                              {'nome': 'sconosciuto', 'stato': 'attiva'}],
+                 'ritmi': [{'sito': 'pinnacle', 'modulo': 'sharp', 'al_minuto': 6, 'minimo': 1, 'massimo': 30}],
+                 'saldi': [{'punto': 'goldbet-1', 'euro': 120.5, 'letto_ms': 10}]}
+        r = anon.post('/valuebet/api/sistema/', data=json.dumps(corpo), content_type='application/json',
+                      HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        self.assertEqual(r.json()['macchine'], 1)
+        self.assertFalse(Macchina.objects.filter(nome='sconosciuto').exists())
+        self.assertEqual(Macchina.objects.get(nome='ufficio-2').impronta, '')
+        self.client.post('/valuebet/sistema/', {'azione': 'ritmo', 'sito': 'pinnacle', 'al_minuto': '99'})
+        self.assertFalse(Comando.objects.filter(tipo='ritmo').exists())     # fuori dai limiti del modulo
+        self.client.post('/valuebet/sistema/', {'azione': 'ritmo', 'sito': 'pinnacle', 'al_minuto': '12'})
+        c = Comando.objects.get(tipo='ritmo')
+        self.assertEqual((c.valore, c.gioco), ('pinnacle=12', False))
+        self.assertEqual(Ritmo.objects.get().al_minuto, 6)                 # cambia solo quando lo dice il nodo
+        self.assertIn('goldbet-1', self.client.get('/valuebet/?p=tutto').content.decode())

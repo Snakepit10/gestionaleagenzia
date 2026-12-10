@@ -1,0 +1,304 @@
+"""Pannello Valuebet sul sito (intervento 5): Giocate, Strategie, Backtest, Comandi, Sistema.
+
+Legge il magazzino analitico. Ogni pagina sta in UN gruppo (live/prematch × singole/multiple) e in UN mondo
+(giocate vere oppure carta del backtest): i numeri non si sommano mai tra gruppi o tra vero e carta.
+"""
+from urllib.parse import urlencode
+
+import gzip
+import json
+
+from django.contrib import messages
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_GET, require_http_methods
+
+from . import comandi as cmd
+from . import conti, grafici, totp
+from .models import Accesso, Comando, Istantanea, Macchina, Ritmo, Saldo, SecondoFattore
+from .views import BLOCCO, ERRORI_MASSIMI, _indirizzo, protetta
+
+SEZIONI = [('giocate', 'Giocate'), ('strategie', 'Strategie'), ('backtest', 'Backtest'), ('comandi', 'Comandi'), ('sistema', 'Sistema')]
+TENUTI = ('g', 'p', 'da', 'a')
+
+
+def _link(request, percorso='', **cambi) -> str:
+    q = {k: v for k, v in request.GET.items() if v not in ('', None)}
+    for k, v in cambi.items():
+        if v in (None, ''):
+            q.pop(k, None)
+        else:
+            q[k] = v
+    return f'{percorso}?{urlencode(q)}' if q else (percorso or '?')
+
+
+def _base(request, sezione: str, g: str, p: conti.Periodo, periodi=True, carta=None) -> dict:
+    """Barra in cima: gruppo, periodo; collegamenti delle sezioni con gruppo e periodo tenuti."""
+    tenuti = {k: request.GET[k] for k in TENUTI if request.GET.get(k)}
+    qs = ('?' + urlencode(tenuti)) if tenuti else ''
+    return {
+        'sezione': sezione,
+        'sezioni': [(k, n, f'/valuebet/{"" if k == "giocate" else k + "/"}{qs}') for k, n in SEZIONI],
+        'g': g, 'gruppo_nome': conti.GRUPPI[g][2],
+        'gruppi': [(k, v[2], _link(request, g=k, s=None), k == g) for k, v in conti.GRUPPI.items()],
+        'periodo': p,
+        'periodi': [(k, n, _link(request, p=k, da=None, a=None), p.chiave == k) for k, n in conti.PERIODI.items()] if periodi else [],
+        'carta': carta,
+    }
+
+
+def _filtri(request) -> dict:
+    return {k: request.GET.get(k, '').strip() for k in ('servizio', 'strategia', 'sport', 'esito', 'cerca')}
+
+
+def _saldi(p: conti.Periodo) -> list[dict]:
+    """Saldo per punto di gioco: ultimo valore e andamento nel periodo. Mai sommati tra punti diversi."""
+    fuori = []
+    for punto in Saldo.objects.values_list('punto', flat=True).distinct().order_by('punto'):
+        qs = Saldo.objects.filter(punto=punto)
+        if p.dal_ms is not None:
+            qs = qs.filter(letto_ms__gte=p.dal_ms)
+        if p.al_ms is not None:
+            qs = qs.filter(letto_ms__lt=p.al_ms)
+        righe = list(qs.order_by('letto_ms').values_list('letto_ms', 'euro'))
+        ultimo = Saldo.objects.filter(punto=punto).order_by('-letto_ms').first()
+        fuori.append({'punto': punto, 'euro': ultimo.euro, 'quando': conti.quando(ultimo.letto_ms),
+                      'variazione': (righe[-1][1] - righe[0][1]) if len(righe) > 1 else None,
+                      'graf': grafici.linee([([e for _, e in righe], grafici.BLU, '')], w=300, h=60, zero=False) if len(righe) > 1 else ''})
+    return fuori
+
+
+@protetta
+@require_GET
+def giocate(request):
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET)
+    righe = conti.giocate(g, p)
+    r = conti.riepilogo(righe)
+    giorni, serie = conti.curve_per_servizio(righe)
+    legenda, linee = [], []
+    for s, vals in sorted(serie.items(), key=lambda x: -(x[1][-1] or 0) if x[1] else 0):
+        nome, col, dash = grafici.servizio(s)
+        legenda.append((nome, col, vals[-1] if vals else None))
+        linee.append((vals, col, dash))
+    per = []
+    for x in conti.per_chiave(righe, 'servizio'):
+        nome, col, _ = grafici.servizio(x['nome'])
+        per.append(dict(x, etichetta=nome, colore=col))
+    ultime = [dict(x, etichetta=grafici.servizio(x['servizio'])[0], colore=grafici.servizio(x['servizio'])[1],
+                   quando=conti.quando(x['piazzata_ms']), esito_nome=conti.ESITI.get(x['esito'], 'in attesa'))
+              for x in reversed(righe[-12:])]
+    ctx = _base(request, 'giocate', g, p) | {
+        'r': r, 'legenda': legenda, 'per': per, 'ultime': ultime,
+        'graf_unita': grafici.linee(linee, etichette=giorni) if linee else '',
+        'graf_calo': grafici.linee([(conti.calo_per_giorno(giorni, serie), grafici.ROS, '')], h=100, area=True, etichette=giorni) if linee else '',
+        'link_lista': _link(request, '/valuebet/giocate/'),
+        'saldi': _saldi(p),
+    }
+    return render(request, 'valuebet/pannello/giocate.html', ctx)
+
+
+@protetta
+@require_GET
+def lista(request):
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='7')
+    f = _filtri(request)
+    tutte = conti.giocate(g, p)
+    righe = conti.giocate(g, p, f)
+    quante = min(int(request.GET.get('n') or 100), 2000)
+    elenco = [dict(x, etichetta=grafici.servizio(x['servizio'])[0], colore=grafici.servizio(x['servizio'])[1],
+                   quando=conti.quando(x['piazzata_ms']), esito_nome=conti.ESITI.get(x['esito'], 'in attesa'),
+                   sport_nome=conti.nome_sport(x['sport']), mercato_nome=conti.nome_mercato(x['mercato']))
+              for x in reversed(righe)][:quante]
+    ctx = _base(request, 'giocate', g, p) | {
+        'r': conti.riepilogo(righe), 'elenco': elenco, 'filtri': f, 'altre': len(righe) > quante,
+        'link_altre': _link(request, n=quante + 200),
+        'servizi': sorted({x['servizio'] for x in tutte}), 'nomi_servizi': {k: grafici.servizio(k)[0] for k in {x['servizio'] for x in tutte}},
+        'strategie': sorted({x['strategia'] for x in tutte if x['strategia']}),
+        'sport': [(s, conti.nome_sport(s)) for s in sorted({x['sport'] for x in tutte if x['sport']})],
+        'link_riepilogo': _link(request, '/valuebet/', n=None, servizio=None, strategia=None, sport=None, esito=None, cerca=None),
+    }
+    return render(request, 'valuebet/pannello/lista.html', ctx)
+
+
+@protetta
+@require_GET
+def strategie(request):
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
+    righe = conti.giocate(g, p)
+    elenco = conti.strategie_del_gruppo(righe)
+    scelta = request.GET.get('s') or (elenco[0]['nome'] if elenco else '')
+    for x in elenco:
+        x['link'] = _link(request, s=x['nome'])
+        x['scelta'] = x['nome'] == scelta
+    ctx = _base(request, 'strategie', g, p) | {'elenco': elenco, 'scelta': scelta}
+    if scelta:
+        mie = [x for x in righe if x['strategia'] == scelta]
+        ff = conti.fascia_fortuna(mie)
+        n = len(ff['cur'])
+        ctx |= {
+            'r': conti.riepilogo(mie), 'ff': ff, 'campione': conti.campione(mie),
+            'graf_fortuna': grafici.linee([(ff['att'], grafici.GRI, '5 4'), (ff['cur'], grafici.ARA, '')], h=240,
+                                          fascia=(ff['su'], ff['giu']), etichette=[str(i + 1) for i in range(n)]) if n else '',
+            'graf_calib': grafici.calibrazione(conti.calibrazione(mie)),
+            'imbuto': conti.imbuto(scelta, mie), 'mappa': conti.mappa_mercati(mie),
+            'info': next((x for x in elenco if x['nome'] == scelta), None),
+        }
+    return render(request, 'valuebet/pannello/strategie.html', ctx)
+
+
+def _numero(v, tipo=float):
+    try:
+        return tipo(str(v).replace(',', '.')) if str(v).strip() != '' else None
+    except ValueError:
+        return None
+
+
+@protetta
+@require_GET
+def backtest(request):
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
+    f = {k: request.GET.get(k, '').strip() for k in ('servizio', 'sport', 'mercato', 'sharp')}
+    f |= {'qmin': _numero(request.GET.get('qmin')), 'qmax': _numero(request.GET.get('qmax')),
+          'ora_da': _numero(request.GET.get('ora_da'), int), 'ora_a': _numero(request.GET.get('ora_a'), int),
+          'giorni': [int(x) for x in request.GET.getlist('gs') if x.isdigit() and int(x) < 7]}
+    ordini = conti.carta(g, p, f)
+    c = conti.conti_carta(ordini)
+    ctx = _base(request, 'backtest', g, p, carta=True) | {
+        'c': c, 'f': f, 'scelte': conti.scelte_carta(g), 'nomi_sport': conti.SPORT,
+        'nomi_servizi': {k: v[0] for k, v in grafici.SERVIZI.items()},
+        'giorni_sett': list(enumerate(['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'])),
+        'graf': grafici.linee([(c['curva'], grafici.GIA, '')], h=260, etichette=c['giorni']) if c['curva'] else '',
+    }
+    return render(request, 'valuebet/pannello/backtest.html', ctx)
+
+
+def _codice_ok(request) -> tuple[bool, str]:
+    """Il codice a tempo del comando: uno nuovo per ogni comando di gioco (un codice vale una volta sola)."""
+    from django.utils import timezone
+    sf = SecondoFattore.objects.filter(utente=request.user, attivo=True).first()
+    if sf is None:
+        return False, 'Secondo fattore non attivo.'
+    if sf.bloccato_fino and sf.bloccato_fino > timezone.now():
+        return False, 'Troppi codici sbagliati: riprova tra qualche minuto.'
+    passo = totp.verifica(sf.segreto, request.POST.get('codice', ''), ultimo_passo=sf.ultimo_passo)
+    if passo is None:
+        sf.errori += 1
+        if sf.errori >= ERRORI_MASSIMI:
+            sf.errori, sf.bloccato_fino = 0, timezone.now() + BLOCCO
+        sf.save()
+        Accesso.objects.create(utente=request.user, esito='codice comando sbagliato', indirizzo=_indirizzo(request))
+        return False, 'Codice a tempo non valido (ogni codice vale una volta: aspetta il prossimo).'
+    sf.errori, sf.ultimo_passo = 0, passo
+    sf.save()
+    return True, ''
+
+
+def _stato_casa() -> dict:
+    """L'ultimo stato mandato dal pannello di casa (per mostrare come stanno puntate e servizi)."""
+    i = Istantanea.objects.filter(nome='stato').first()
+    if i is None:
+        return {}
+    try:
+        d = json.loads(gzip.decompress(bytes(i.dati)))
+    except (OSError, ValueError):
+        return {}
+    o = d.get('online') or {}
+    a, lim = o.get('alpha') or {}, o.get('limiti') or {}
+    servizio = next((x for x in d.get('servizi') or [] if x.get('id') == 'online'), {})
+    def lim_(v): return 'infinito' if v in (None, '', 0) else v
+    return {'creata_ms': i.creata_ms, 'quando': conti.quando(i.creata_ms), 'voci': [
+        ('Puntate', 'accese' if servizio.get('attivo') else 'ferme', bool(servizio.get('attivo'))),
+        ('Modo', 'denaro vero' if o.get('modo') == 'vero' else 'a secco', o.get('modo') == 'vero'),
+        ('Importo', f"{lim.get('importo_eur', '—')} €", None),
+        ('EV Alpha', 'acceso' if a.get('attivo') else 'spento', bool(a.get('attivo'))),
+        ('Value del sito di Pinnacle', 'accese' if a.get('ascolto') else 'spente', bool(a.get('ascolto'))),
+        ('Giocate massime', lim_(lim.get('giocate_massime')), None),
+        ('Spesa massima', lim_(lim.get('spesa_massima_eur')), None),
+        ('Tentativi massimi', lim_(lim.get('tentativi_massimi')), None),
+    ]}
+
+
+def _registro(n=40) -> list[dict]:
+    cmd.scadi()
+    return [{'c': c, 'etichetta': cmd.CATALOGO.get(c.tipo, (c.tipo,))[0], 'stato_nome': cmd.STATI.get(c.stato, c.stato),
+             'quando': conti.quando(c.creato_ms), 'valore': c.valore.split('|')[0] if c.tipo == 'macchina_aggiungi' else c.valore}
+            for c in Comando.objects.all()[:n]]
+
+
+@protetta
+@require_http_methods(['GET', 'POST'])
+def comandi(request):
+    if request.method == 'POST':
+        tipo = request.POST.get('tipo', '')
+        if tipo not in cmd.CATALOGO or cmd.CATALOGO[tipo][1] == 'Sistema':
+            messages.error(request, 'Comando sconosciuto.')
+            return redirect('valuebet:comandi')
+        try:
+            valore = cmd.controlla(tipo, request.POST.get('valore', ''))
+        except cmd.NonValido as e:
+            messages.error(request, f'Non mandato: {e}.')
+            return redirect('valuebet:comandi')
+        ok, errore = _codice_ok(request)
+        if not ok:
+            messages.error(request, f'Non mandato: {errore}')
+            return redirect('valuebet:comandi')
+        c = cmd.crea(tipo, valore, request.user.get_username(), _indirizzo(request))
+        messages.success(request, f'«{cmd.CATALOGO[tipo][0]}» mandato a casa (n. {c.pk}): se non lo prende entro 2 minuti scade.')
+        return redirect('valuebet:comandi')
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET)
+    gruppi = []
+    for nome in cmd.GRUPPI:
+        voci = [(k, v[0], v[3]) for k, v in cmd.CATALOGO.items() if v[1] == nome]
+        gruppi.append((nome, voci))
+    strategie = list(conti.Strategia.objects.exclude(stato='ritirata').order_by('nome').values_list('nome', 'titolo', 'autorizzata_ms'))
+    ctx = _base(request, 'comandi', g, p, periodi=False) | {
+        'gruppi_cmd': gruppi, 'strategie': strategie, 'casa': _stato_casa(), 'registro': _registro(),
+        'in_attesa': Comando.objects.filter(stato__in=['attesa', 'preso']).count()}
+    return render(request, 'valuebet/pannello/comandi.html', ctx)
+
+
+@protetta
+@require_http_methods(['GET', 'POST'])
+def sistema(request):
+    if request.method == 'POST':
+        azione = request.POST.get('azione', '')
+        try:
+            if azione == 'ritmo':
+                # cambiare un ritmo non fa giocare: niente codice, ma resta nel registro dei comandi
+                c = cmd.crea('ritmo', f"{request.POST.get('sito', '')}={request.POST.get('al_minuto', '')}",
+                             request.user.get_username(), _indirizzo(request))
+                messages.success(request, f'Ritmo mandato a casa (n. {c.pk}).')
+            elif azione in ('aggiungi', 'revoca'):
+                ok, errore = _codice_ok(request)
+                if not ok:
+                    raise cmd.NonValido(errore)
+                if azione == 'aggiungi':
+                    m, codice, c = cmd.aggiungi_macchina(request.POST.get('nome', '').strip().lower(), request.POST.get('ruolo', ''),
+                                                         request.POST.get('conto', '').strip(), request.user.get_username(),
+                                                         _indirizzo(request))
+                    request.session['vb_codice_pc'] = [m.nome, codice, m.codice_scade_ms]
+                else:
+                    nome = request.POST.get('nome', '')
+                    c = cmd.crea('macchina_revoca', nome, request.user.get_username(), _indirizzo(request))
+                    Macchina.objects.filter(nome=nome).update(stato='revocata', impronta='', codice_scade_ms=None)
+                    messages.success(request, f'{nome} revocato: il nodo lo stacca appena prende il comando (n. {c.pk}).')
+            else:
+                raise cmd.NonValido('azione sconosciuta')
+        except cmd.NonValido as e:
+            messages.error(request, f'Non fatto: {e}')
+        return redirect('valuebet:sistema')
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET)
+    adesso = cmd.adesso_ms()
+    macchine = []
+    for m in Macchina.objects.all():
+        eta = (adesso - m.battito_ms) / 1000 if m.battito_ms else None
+        vivo = m.stato == 'attiva' and eta is not None and eta < 30
+        macchine.append({'m': m, 'vivo': vivo, 'eta': eta, 'battito': conti.quando(m.battito_ms),
+                         'scaduto': m.stato == 'in_attesa' and (m.codice_scade_ms or 0) < adesso})
+    codice_pc = request.session.pop('vb_codice_pc', None)   # mostrato una volta sola
+    ctx = _base(request, 'sistema', g, p, periodi=False) | {
+        'macchine': macchine, 'ritmi': Ritmo.objects.all(), 'codice_pc': codice_pc,
+        'codice_scade': conti.quando(codice_pc[2]) if codice_pc else '',
+        'registro': [x for x in _registro(60) if cmd.CATALOGO.get(x['c'].tipo, ('', ''))[1] == 'Sistema'][:15],
+        'nodo': _stato_casa(),
+    }
+    return render(request, 'valuebet/pannello/sistema.html', ctx)

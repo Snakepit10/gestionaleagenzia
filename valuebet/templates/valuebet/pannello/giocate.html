@@ -1,0 +1,33 @@
+{% extends "valuebet/pannello/base.html" %}{% load vb %}
+{% block titolo %}Giocate{% endblock %}
+{% block corpo %}{% with titolo="Giocate" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
+<div class="bar"><div class="seg"><span class="on">Riepilogo</span><a href="{{ link_lista }}">Lista</a></div>
+<span class="info">{{ gruppo_nome }} · {{ periodo.etichetta }} · solo giocate vere</span></div>
+<div class="kpi">
+<div class="k"><p>Giocate chiuse</p><b>{{ r.chiuse|intero }}</b><small>{{ r.vinte }} vinte · {{ r.perse }} perse</small></div>
+<div class="k"><p>Unità</p><b class="{{ r.unita|segno }}">{{ r.unita|num }}</b><small>1 u = importo della giocata</small></div>
+<div class="k"><p>Resa a giocata</p><b class="{{ r.resa|segno }}">{{ r.resa|pct }}</b><small>sulle chiuse</small></div>
+<div class="k"><p>CLV medio</p><b class="{{ r.clv|segno }}">{{ r.clv|pct }}</b><small>{{ r.clv_n }} misurate · senza margine</small></div>
+<div class="k"><p>Calo massimo</p><b>{{ r.calo|num }} u</b><small>dal punto più alto</small></div>
+<div class="k"><p>In attesa</p><b>{{ r.attesa|intero }}</b><small>quota media {{ r.quota_media|num0 }}</small></div>
+</div>
+<div class="grid g2">
+<div class="card"><h3>Unità per servizio</h3><p class="sub">{{ gruppo_nome }} · giocate vere, giorno per giorno</p>
+<div class="lg">{% for n, c, v in legenda %}<span><i style="background:{{ c }}"></i>{{ n }} {{ v|num }}</span>{% endfor %}</div>
+{{ graf_unita|safe }}{% if graf_calo %}<h3 style="margin-top:12px">Calo dal massimo</h3>{{ graf_calo|safe }}{% endif %}</div>
+<div class="col">
+<div class="card"><h3>Saldo per punto di gioco</h3><p class="sub">ogni conto o terminale, registrato a ogni lettura</p>
+{% for x in saldi %}<div class="sw"><p>{{ x.punto }}<small>letto {{ x.quando }}{% if x.variazione is not None %} · nel periodo <span class="{{ x.variazione|segno }}">{{ x.variazione|num:2 }} €</span>{% endif %}</small></p><b>{{ x.euro|num0 }} €</b></div>
+{% if x.graf %}{{ x.graf|safe }}{% endif %}
+{% empty %}<p class="info">Arriva quando gli esecutori manderanno il saldo (deciso il 10/12: sempre visibile e registrato).</p>{% endfor %}</div>
+<div class="card"><h3>Esiti</h3><p class="sub">{{ periodo.etichetta }}</p>
+<div class="sw"><p>Vinte</p><b class="pos">{{ r.vinte }}</b></div><div class="sw"><p>Perse</p><b class="neg">{{ r.perse }}</b></div>
+<div class="sw"><p>Rimborsate</p><b>{{ r.rimborsate }}</b></div><div class="sw"><p>In attesa</p><b>{{ r.attesa }}</b></div></div>
+</div></div>
+<div class="card" style="margin-bottom:14px"><h3>Per servizio</h3><div class="tab"><table>
+<tr><th class="l">Servizio</th><th>Chiuse</th><th>Vinte</th><th>Unità</th><th>Resa</th><th>CLV</th><th>con CLV</th><th>In attesa</th></tr>
+{% for x in per %}<tr><td class="l"><span class="dot" style="background:{{ x.colore }}"></span>{{ x.etichetta }}</td><td>{{ x.chiuse }}</td><td>{{ x.vinte }}</td>
+<td class="{{ x.unita|segno }}">{{ x.unita|num }}</td><td>{{ x.resa|pct }}</td><td>{{ x.clv|pct }}</td><td>{{ x.clv_n }}</td><td>{{ x.attesa }}</td></tr>
+{% empty %}<tr><td class="l" colspan="8">Nessuna giocata in questo gruppo e periodo.</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h3>Ultime giocate</h3><p class="sub"><a href="{{ link_lista }}">tutte, con filtri e ricerca →</a></p>{% include "valuebet/pannello/_righe.html" with elenco=ultime %}</div>
+{% endblock %}

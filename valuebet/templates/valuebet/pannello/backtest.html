@@ -1,0 +1,34 @@
+{% extends "valuebet/pannello/base.html" %}{% load vb %}
+{% block titolo %}Backtest{% endblock %}
+{% block corpo %}{% with titolo="Backtest" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
+<p class="note" style="margin:0 0 14px">Numeri sul passato, solo carta: formulano ipotesi, non le confermano. Mai sommati alle giocate vere.</p>
+<div class="grid gl">
+<form class="card" method="get"><h3>Filtri noti al segnale</h3><p class="sub">entrano nella condizione della strategia</p>
+<input type="hidden" name="g" value="{{ g }}">{% if request.GET.p %}<input type="hidden" name="p" value="{{ request.GET.p }}">{% endif %}
+<label class="f">Servizio<select name="servizio"><option value="">tutti</option>{% for s in scelte.servizi %}<option value="{{ s }}" {% if f.servizio == s %}selected{% endif %}>{% for k, v in nomi_servizi.items %}{% if k == s %}{{ v }}{% endif %}{% endfor %}{% if s not in nomi_servizi %}{{ s }}{% endif %}</option>{% endfor %}</select></label>
+<label class="f">Sport<select name="sport"><option value="">tutti</option>{% for s in scelte.sport %}<option value="{{ s }}" {% if f.sport == s %}selected{% endif %}>{% for k, v in nomi_sport.items %}{% if k == s %}{{ v }}{% endif %}{% endfor %}{% if s not in nomi_sport %}{{ s }}{% endif %}</option>{% endfor %}</select></label>
+<label class="f">Mercato<select name="mercato"><option value="">tutti</option>{% for s in scelte.mercati %}<option {% if f.mercato == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+<label class="f">Sharp<select name="sharp"><option value="">tutti</option>{% for s in scelte.sharp %}<option {% if f.sharp == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+<label class="f">Quota da / a<span><input name="qmin" size="4" value="{{ f.qmin|default_if_none:'' }}"> – <input name="qmax" size="4" value="{{ f.qmax|default_if_none:'' }}"></span></label>
+<label class="f">Ora del giorno<span><input name="ora_da" size="2" value="{{ f.ora_da|default_if_none:'' }}"> – <input name="ora_a" size="2" value="{{ f.ora_a|default_if_none:'' }}"></span></label>
+<div class="f" style="display:block;padding:7px 0;border-bottom:1px solid #262626;font-size:13px">Giorno della settimana<br>
+{% for i, n in giorni_sett %}<label style="margin-right:6px;font-size:12px"><input type="checkbox" name="gs" value="{{ i }}" {% if i in f.giorni %}checked{% endif %}> {{ n }}</label>{% endfor %}</div>
+<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Calcola</button>
+<span class="btn2" title="arriva con i comandi dal sito">Metti in prova</span></div>
+<p class="sub" style="margin-top:8px">«Metti in prova» registra la strategia dal nodo di casa: arriva con i comandi.</p></form>
+<div class="col">
+<div class="kpi k5">
+<div class="k"><p>Ordini sulla carta</p><b>{{ c.n|intero }}</b><small>regolati</small></div>
+<div class="k"><p>Unità sulla carta</p><b class="{{ c.unita|segno }}">{{ c.unita|num }}</b><small>alla quota chiesta</small></div>
+<div class="k"><p>Resa</p><b class="{{ c.resa|segno }}">{{ c.resa|pct }}</b><small>a ordine</small></div>
+<div class="k"><p>Prima metà</p><b class="{{ c.prima|segno }}">{{ c.prima|pct }}</b><small>ordini più vecchi</small></div>
+<div class="k"><p>Seconda metà</p><b class="{{ c.seconda|segno }}">{{ c.seconda|pct }}</b><small>{% if c.prima is not None and c.seconda is not None %}{% if c.prima > 0 and c.seconda > 0 or c.prima < 0 and c.seconda < 0 %}regge{% else %}non regge{% endif %}{% endif %}</small></div>
+</div>
+<div class="grid g2">
+<div class="card"><h3>Unità sulla carta</h3><p class="sub">{{ gruppo_nome }} · {{ periodo.etichetta }} · calo massimo {{ c.calo|num }} u</p>{{ graf|safe }}</div>
+<div class="card"><h3>Per sport</h3><div class="tab"><table><tr><th class="l">Sport</th><th>Ordini</th><th>Unità</th><th>Resa</th></tr>
+{% for x in c.sport %}<tr><td class="l">{{ x.nome }}</td><td>{{ x.n|intero }}</td><td class="{{ x.unita|segno }}">{{ x.unita|num }}</td><td>{{ x.resa|pct }}</td></tr>{% endfor %}</table></div>
+<h3 style="margin-top:12px">Per mercato</h3><div class="tab"><table><tr><th class="l">Mercato</th><th>Ordini</th><th>Unità</th><th>Resa</th></tr>
+{% for x in c.mercati %}<tr><td class="l">{{ x.nome }}</td><td>{{ x.n|intero }}</td><td class="{{ x.unita|segno }}">{{ x.unita|num }}</td><td>{{ x.resa|pct }}</td></tr>{% endfor %}</table></div></div>
+</div></div></div>
+{% endblock %}

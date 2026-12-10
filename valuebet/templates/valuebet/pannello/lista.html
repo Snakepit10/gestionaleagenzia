@@ -1,0 +1,21 @@
+{% extends "valuebet/pannello/base.html" %}{% load vb %}
+{% block titolo %}Lista giocate{% endblock %}
+{% block corpo %}{% with titolo="Giocate" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
+<div class="bar"><div class="seg"><a href="{{ link_riepilogo }}">Riepilogo</a><span class="on">Lista</span></div>
+<span class="info">{{ gruppo_nome }} · {{ periodo.etichetta }} · solo giocate vere</span></div>
+<div class="kpi">
+<div class="k"><p>Giocate</p><b>{{ r.giocate|intero }}</b></div><div class="k"><p>Vinte</p><b class="pos">{{ r.vinte }}</b></div>
+<div class="k"><p>Perse</p><b class="neg">{{ r.perse }}</b></div><div class="k"><p>Rimborsate</p><b>{{ r.rimborsate }}</b></div>
+<div class="k"><p>In attesa</p><b>{{ r.attesa }}</b></div><div class="k"><p>Unità</p><b class="{{ r.unita|segno }}">{{ r.unita|num }}</b><small>resa {{ r.resa|pct }}</small></div>
+</div>
+<form class="bar chips" method="get">
+<input type="hidden" name="g" value="{{ g }}">{% if request.GET.p %}<input type="hidden" name="p" value="{{ request.GET.p }}">{% endif %}
+{% if periodo.da %}<input type="hidden" name="da" value="{{ periodo.da }}">{% endif %}{% if periodo.a %}<input type="hidden" name="a" value="{{ periodo.a }}">{% endif %}
+<select name="servizio"><option value="">Tutti i servizi</option>{% for s in servizi %}<option value="{{ s }}" {% if filtri.servizio == s %}selected{% endif %}>{% for k, v in nomi_servizi.items %}{% if k == s %}{{ v }}{% endif %}{% endfor %}</option>{% endfor %}</select>
+<select name="esito"><option value="">Ogni esito</option><option value="W" {% if filtri.esito == 'W' %}selected{% endif %}>vinte</option><option value="L" {% if filtri.esito == 'L' %}selected{% endif %}>perse</option><option value="P" {% if filtri.esito == 'P' %}selected{% endif %}>rimborsate</option><option value="attesa" {% if filtri.esito == 'attesa' %}selected{% endif %}>in attesa</option></select>
+<select name="strategia"><option value="">Ogni strategia</option>{% for s in strategie %}<option {% if filtri.strategia == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+<select name="sport"><option value="">Ogni sport</option>{% for k, n in sport %}<option value="{{ k }}" {% if filtri.sport == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+<input name="cerca" value="{{ filtri.cerca }}" placeholder="Cerca partita"><button class="btn2" type="submit">Filtra</button></form>
+<div class="card">{% include "valuebet/pannello/_righe.html" %}
+{% if altre %}<p style="margin:10px 0 0"><a class="btn2" href="{{ link_altre }}">Mostra altre</a></p>{% endif %}</div>
+{% endblock %}

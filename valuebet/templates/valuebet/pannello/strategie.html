@@ -1,0 +1,37 @@
+{% extends "valuebet/pannello/base.html" %}{% load vb %}
+{% block titolo %}Strategie{% endblock %}
+{% block corpo %}{% with titolo="Strategie" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
+<div class="grid gl">
+<div class="card"><h3>Strategie · {{ gruppo_nome }}</h3><p class="sub">con giocate vere nel periodo</p>
+{% for x in elenco %}<a class="sl {% if x.scelta %}on{% endif %}" href="{{ x.link }}"><span>{{ x.titolo|default:x.nome|truncatechars:34 }}{% if x.autorizzata %} <span class="pill ok">attiva</span>{% endif %}</span>
+<small>{{ x.chiuse }} · <span class="{{ x.unita|segno }}">{{ x.unita|num }} u</span></small></a>
+{% empty %}<p class="info">Nessuna strategia con giocate in questo gruppo e periodo.</p>{% endfor %}</div>
+{% if scelta %}<div class="col" style="gap:0">
+<div class="kpi k5">
+<div class="k"><p>Unità vere</p><b class="{{ r.unita|segno }}">{{ r.unita|num }}</b><small>{{ r.chiuse }} giocate chiuse</small></div>
+<div class="k"><p>Resa</p><b class="{{ r.resa|segno }}">{{ r.resa|pct }}</b><small>{{ r.vinte }} vinte · {{ r.perse }} perse</small></div>
+<div class="k"><p>CLV medio</p><b class="{{ r.clv|segno }}">{{ r.clv|pct }}</b><small>{{ r.clv_n }} misurate</small></div>
+<div class="k"><p>Calo massimo</p><b>{{ r.calo|num }} u</b><small>dal punto più alto</small></div>
+<div class="k"><p>Stato</p><b style="font-size:16px">{% if info.autorizzata %}<span class="pill ok">autorizzata</span>{% else %}<span class="pill at">non autorizzata</span>{% endif %}</b><small>{{ info.stato|default:"" }}</small></div>
+</div>
+<div class="grid g2">
+<div class="card"><h3>Andamento in unità e fascia della fortuna</h3><p class="sub">{{ info.titolo|default:scelta }} · fascia ±2σ calcolata con le quote vere</p>
+<div class="lg"><span><i style="background:#e76624"></i>unità vere</span><span><i style="background:#878787"></i>attese dal CLV</span><span><i style="background:#878787;opacity:.4;height:8px"></i>fascia della fortuna</span></div>
+{{ graf_fortuna|safe }}
+<p class="sub" style="margin-top:8px;color:#d8d8d8">{% if ff.dentro %}Dentro la fascia: il risultato può essere fortuna o sfortuna.{% else %}Fuori dalla fascia: difficile che sia solo caso.{% endif %}
+{% if ff.clv_medio is not None %} Il CLV medio è {{ ff.clv_medio|pct }}: {% if ff.clv_medio > 0 %}il prezzo preso batte la chiusura di Pinnacle.{% else %}il prezzo preso è peggiore della chiusura di Pinnacle.{% endif %}{% endif %}</p></div>
+<div class="card"><h3>Vinte contro attese</h3><p class="sub">per fascia di probabilità della NVP di chiusura</p>{{ graf_calib|safe }}</div></div>
+<div class="grid g3">
+<div class="card"><h3>Campione verso il verdetto</h3>
+<div class="row"><span>Giocate</span><div class="b8"><div style="width:{{ campione.g_pct }}%;background:#338ced"></div></div><span>{{ campione.giocate }}/300</span></div>
+<div class="row"><span>Partite</span><div class="b8"><div style="width:{{ campione.p_pct }}%;background:#338ced"></div></div><span>{{ campione.partite }}/60</span></div>
+<div class="row"><span>Con CLV</span><div class="b8"><div style="width:{{ campione.clv_pct }}%;background:#878787"></div></div><span>{{ campione.clv_pct|floatformat:0 }}%</span></div></div>
+<div class="card"><h3>Dove si perdono</h3><p class="sub">ordini veri → tentati → accettati da Goldbet</p>
+{% for n, v, frac in imbuto %}<div class="row"><span>{{ n }}</span><div class="b8"><div style="width:{{ frac|larghezza }}%;background:{% if forloop.last %}#338ced{% else %}#878787{% endif %}"></div></div><span>{{ v|intero }}</span></div>{% endfor %}</div>
+<div class="card"><h3>Mappa dei mercati</h3><p class="sub">resa per sport × fascia di quota</p><div class="tab"><table class="hm">
+<tr><th></th>{% for f in mappa.fasce %}<th>{{ f }}</th>{% endfor %}</tr>
+{% for r in mappa.righe %}<tr><td style="text-align:left;border:0">{{ r.sport }}</td>{% for c in r.celle %}
+{% if c.resa is None %}<td style="background:#202020;color:#555">—</td>{% else %}<td title="{{ c.n }} giocate" style="background:{% if c.resa > 0 %}rgba(76,208,125,.35){% else %}rgba(255,123,123,.35){% endif %}">{{ c.resa|pct:0 }}<br><small>{{ c.n }}</small></td>{% endif %}
+{% endfor %}</tr>{% endfor %}</table></div></div>
+</div></div>{% endif %}</div>
+{% endblock %}

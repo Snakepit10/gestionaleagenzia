@@ -1,0 +1,27 @@
+{% extends "valuebet/pannello/base.html" %}{% load vb %}
+{% block titolo %}Comandi{% endblock %}
+{% block corpo %}<div class="bar"><h1>Comandi</h1><span class="info">ogni comando di gioco chiede un codice a tempo nuovo · il nodo di casa lo prende e lo controlla come su Telegram · scade dopo 2 minuti</span></div>
+<div class="grid g2">
+<div class="col">
+{% for nome, voci in gruppi_cmd %}<div class="card"><h3>{{ nome }}</h3>
+{% for tipo, etichetta, regola in voci %}<form class="cmd" method="post">{% csrf_token %}<input type="hidden" name="tipo" value="{{ tipo }}">
+<span class="n">{{ etichetta }}</span>
+{% if regola == 'euro' %}<input name="valore" size="4" inputmode="numeric" placeholder="€" required>
+{% elif regola == 'limite' %}<input name="valore" size="8" placeholder="numero o infinito" required>
+{% elif regola == 'pct' %}<input name="valore" size="6" placeholder="% o base" required>
+{% elif regola == 'strategia' %}<select name="valore" required><option value="">strategia…</option>{% for n, t, aut in strategie %}<option value="{{ n }}">{{ t|default:n|truncatechars:50 }}{% if aut %} · attiva{% endif %}</option>{% endfor %}</select>
+{% elif regola %}<select name="valore">{% for v in regola %}<option value="{{ v }}">{{ v }}</option>{% endfor %}</select>{% endif %}
+<input name="codice" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="codice" required>
+<button class="btn {% if 'ferma' in tipo or 'spegni' in tipo or tipo == 'togli' %}ro{% endif %}" type="submit">Manda</button></form>
+{% endfor %}</div>{% endfor %}
+</div>
+<div class="col">
+<div class="card"><h3>Come stanno a casa</h3><p class="sub">{% if casa %}stato mandato dal nodo alle {{ casa.quando }}{% else %}nessuno stato ricevuto dal nodo{% endif %}</p>
+{% for n, v, acceso in casa.voci %}<div class="sw"><p>{{ n }}</p><b>{% if acceso is None %}{{ v }}{% elif acceso %}<span class="pill ok">{{ v }}</span>{% else %}<span class="pill at">{{ v }}</span>{% endif %}</b></div>{% endfor %}</div>
+<div class="card"><h3>Registro dei comandi</h3><p class="sub">{{ in_attesa }} in corso · gli ultimi 40</p><div class="tab"><table>
+<tr><th class="l">Quando</th><th class="l">Comando</th><th class="l">Stato</th></tr>
+{% for x in registro %}<tr><td class="l">{{ x.quando }}</td><td class="l w">{{ x.etichetta }}{% if x.valore %} · {{ x.valore|truncatechars:30 }}{% endif %}{% if x.c.esito %}<br><small style="color:#9c9c9c">{{ x.c.esito|truncatechars:140 }}</small>{% endif %}</td>
+<td class="l"><span class="pill {% if x.c.stato == 'fatto' %}ok{% elif x.c.stato == 'rifiutato' or x.c.stato == 'scaduto' %}ko{% else %}of{% endif %}">{{ x.stato_nome }}</span></td></tr>
+{% empty %}<tr><td class="l" colspan="3">Nessun comando dal sito.</td></tr>{% endfor %}</table></div></div>
+</div></div>
+{% endblock %}

@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from . import comandi as cmd
 from . import magazzino, totp
 from .models import Accesso, Istantanea, SecondoFattore
 
@@ -95,6 +96,43 @@ def righe(request):
     except (zlib.error, ValueError, KeyError, TypeError) as e:
         return JsonResponse({'errore': f'pacchetto illeggibile: {str(e)[:200]}'}, status=400)
     return JsonResponse({'ok': True, 'scritte': n})
+
+
+@csrf_exempt
+@require_GET
+def comandi_da_prendere(request):
+    """Il nodo di casa ritira i comandi dati dal sito (Railway non raggiunge mai casa): ogni comando una volta sola."""
+    if not _chiave_giusta(request):
+        return JsonResponse({'errore': 'non autorizzato'}, status=401)
+    return JsonResponse({'comandi': cmd.da_prendere(), 'adesso_ms': cmd.adesso_ms()})
+
+
+@csrf_exempt
+@require_POST
+def comando_esito(request, pk: int):
+    if not _chiave_giusta(request):
+        return JsonResponse({'errore': 'non autorizzato'}, status=401)
+    try:
+        d = json.loads(request.body[:20000])
+        ok = cmd.esito(pk, bool(d['ok']), str(d.get('testo', '')))
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({'errore': 'pacchetto illeggibile'}, status=400)
+    return JsonResponse({'ok': ok}, status=200 if ok else 409)
+
+
+@csrf_exempt
+@require_POST
+def sistema_dal_nodo(request):
+    """Stato del sistema dal nodo: macchine (battito, lavoro), ritmi dichiarati dai moduli, saldi per punto di gioco."""
+    if not _chiave_giusta(request):
+        return JsonResponse({'errore': 'non autorizzato'}, status=401)
+    if int(request.META.get('CONTENT_LENGTH') or 0) > MASSIMO_ARRIVO:
+        return JsonResponse({'errore': 'troppo grande'}, status=413)
+    try:
+        n = cmd.aggiorna_sistema(json.loads(request.body))
+    except (ValueError, TypeError, AttributeError):
+        return JsonResponse({'errore': 'pacchetto illeggibile'}, status=400)
+    return JsonResponse({'ok': True} | n)
 
 
 @csrf_exempt

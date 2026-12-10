@@ -166,3 +166,67 @@ class Gamba(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['chiave', 'n'], name='vb_gamba_unica')]
+
+
+# ---------------------------------------------------------------- comandi dal sito e sistema (intervento 5)
+
+class Comando(models.Model):
+    """Un comando dato dal pannello sul sito. Il nodo di casa lo va a prendere (Railway non raggiunge mai casa),
+    lo controlla come quelli di Telegram e scrive l'esito. Non preso entro 2 minuti: scade."""
+    tipo = models.CharField(max_length=40)
+    valore = models.CharField(max_length=120, blank=True)
+    gioco = models.BooleanField(default=False)          # comando di gioco: chiesto con il codice a tempo
+    stato = models.CharField(max_length=12, default='attesa')  # attesa, preso, fatto, rifiutato, scaduto
+    creato_ms = models.BigIntegerField(db_index=True)
+    scade_ms = models.BigIntegerField()
+    preso_ms = models.BigIntegerField(null=True)
+    finito_ms = models.BigIntegerField(null=True)
+    esito = models.TextField(blank=True)
+    utente = models.CharField(max_length=150, blank=True)
+    indirizzo = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        ordering = ['-creato_ms']
+
+
+class Macchina(models.Model):
+    """Un PC client: esecutore, operaio o entrambi. Entra con un codice usa e getta (se ne tiene solo l'impronta)."""
+    nome = models.CharField(max_length=60, unique=True)
+    ruolo = models.CharField(max_length=12)             # esecutore, operaio, entrambi
+    conto = models.CharField(max_length=60, blank=True)  # per l'esecutore: il punto di gioco (conto o terminale)
+    stato = models.CharField(max_length=12, default='in_attesa')  # in_attesa, attiva, revocata
+    impronta = models.CharField(max_length=64, blank=True)       # sha256 del codice usa e getta
+    codice_scade_ms = models.BigIntegerField(null=True)
+    creata_ms = models.BigIntegerField()
+    battito_ms = models.BigIntegerField(null=True)
+    dettagli = models.JSONField(default=dict, blank=True)  # memoria, schede, rete, lavoro: dal nodo
+
+    class Meta:
+        ordering = ['nome']
+
+
+class Ritmo(models.Model):
+    """Ritmo di un sito per TUTTO il sistema (un secchio di gettoni sul nodo), dichiarato dai moduli."""
+    sito = models.CharField(max_length=40, unique=True)
+    modulo = models.CharField(max_length=40, blank=True)   # concessionario, sharp, generatore
+    tipo = models.CharField(max_length=20, blank=True)
+    al_minuto = models.FloatField(null=True)
+    minimo = models.FloatField(null=True)
+    massimo = models.FloatField(null=True)
+    uso = models.FloatField(null=True)                 # frazione usata nell'ultima ora
+    rifiuti = models.IntegerField(default=0)           # rifiuti del sito nell'ultima ora
+    nota = models.CharField(max_length=200, blank=True)
+    aggiornato_ms = models.BigIntegerField(default=0)
+
+    class Meta:
+        ordering = ['modulo', 'sito']
+
+
+class Saldo(models.Model):
+    """Saldo di un punto di gioco, registrato a ogni lettura (deciso dal titolare il 10/12/2026). Mai nei log."""
+    punto = models.CharField(max_length=60, db_index=True)
+    euro = models.FloatField()
+    letto_ms = models.BigIntegerField(db_index=True)
+
+    class Meta:
+        unique_together = [('punto', 'letto_ms')]
