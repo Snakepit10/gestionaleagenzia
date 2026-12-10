@@ -283,15 +283,20 @@ class Pannello(TestCase):
         from .models import Ordine, Segnale
         import time as _t
         adesso = int(_t.time() * 1000)
-        for i, (merc, u) in enumerate([('OU-TO', 1.0), ('OU-TU', -1.0), ('OU-TO', 1.0)]):   # stessa partita, linee e lati
+        for i, (merc, u) in enumerate([('OU-TO', 1.0), ('OU-TU', -1.0), ('OU-TO', 1.0)]):   # Over, Under, Over su un'altra linea
             k = f'RPM|{i}'
             Segnale.objects.create(chiave=k, servizio='betburger', modo='PM', tipo='singola', sport='TEN', mercato=merc,
                                    evento='A - B', quota_gb=2.0, rilevato_ms=adesso - 500 + i)
             Ordine.objects.create(ordine=f'r{i}', chiave=k, modalita='simulazione', creato_ms=adesso - 400 + i, importo=1,
                                   esito_carta='W' if u > 0 else 'L', profitto_carta=u, quota_chiesta=2.0)
         html = self.client.get('/valuebet/backtest/?g=pm-s&sport=TEN').content.decode()
-        self.assertIn('tolti 2 ordini ripetuti', html)
-        self.assertIn('+1,0', html)                           # resta solo il primo (vinto)
+        self.assertIn('ordini ripetuti su altre linee tolti: 1', html)   # solo il secondo Over
+        self.assertIn('Il lato opposto resta', html)
+        from . import conti
+        self.assertEqual(conti.direzione('Total · Over 164.5'), conti.direzione('Total · Over 165.5'))
+        self.assertNotEqual(conti.direzione('Total · Over 164.5'), conti.direzione('Total · Under 164.5'))
+        self.assertEqual(conti.direzione('Handicap · Roma -1.5'), 'Handicap · Roma')
+        self.assertNotEqual(conti.direzione('F-F1'), conti.direzione('F-F2'))
         html = self.client.get('/valuebet/backtest/?g=pm-s&sport=TEN&rip=1').content.decode()
         self.assertIn('Mostrati anche gli ordini ripetuti', html)
 

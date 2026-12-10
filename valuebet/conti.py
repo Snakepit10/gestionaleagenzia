@@ -7,6 +7,8 @@ Regole che valgono ovunque (decise dal titolare il 10/12/2026):
 """
 from __future__ import annotations
 
+import re
+
 import math
 import statistics
 from collections import defaultdict
@@ -490,16 +492,25 @@ def ordini_ammessi(g: str, p: Periodo, f: dict) -> set | None:
     return fuori
 
 
+def direzione(mercato) -> str:
+    """Mercato e verso senza la linea: OU-TO (Over) e OU-TU (Under) restano diversi, la linea di BetBurger sta a parte
+    (`parametro`); nei mercati scritti a parole («Total · Over 164.5», «Handicap · Roma -1.5») si toglie il numero."""
+    m = mercato or ''
+    if '·' in m:
+        m = re.sub(r'\s*[-+]?\d+(?:[.,]\d+)?(?=\s|$)', '', m).strip()
+    return m
+
+
 def chiave_mercato(evento, mercato, periodo, chiave='') -> tuple:
-    """Partita + mercato (linee e lati insieme: Under/Over 2,5 e 3 e l'Over sono lo stesso mercato) + periodo.
+    """Partita + mercato nello stesso verso (Over 164,5 e Over 165,5 insieme; l'Under è un'altra cosa) + periodo.
     Senza il nome della partita non si unisce niente (la chiave del segnale fa da partita)."""
-    return (evento or ('?', chiave), nome_mercato(mercato), chiave_periodo(periodo))
+    return (evento or ('?', chiave), direzione(mercato), chiave_periodo(periodo))
 
 
 def solo_primi(righe, chiave, quando) -> tuple[list, int]:
-    """Un solo ordine per partita e mercato: il primo in ordine di tempo. Gli altri (altre linee, l'altro lato, lo
-    stesso segnale ripetuto) vincono e perdono insieme al primo e gonfierebbero campione e z (deciso dal titolare il
-    10/12/2026: «togli gli ordini ripetuti su linee diverse, creano analisi distorte»). Ritorna (tenuti, tolti),
+    """Un solo ordine per partita, mercato e verso: il primo in ordine di tempo. Gli altri nella stessa direzione su
+    linee diverse (Over 164,5, Over 165,5, …) vincono e perdono insieme al primo e gonfierebbero campione e z (il
+    titolare, 10/12/2026: «togli le puntate sulle stesse direzioni delle linee 164.5, 165.5»; il lato opposto resta). Ritorna (tenuti, tolti),
     nello stesso ordine in cui sono arrivati."""
     visti, tenuti = set(), set()
     for i, r in sorted(enumerate(righe), key=lambda x: (quando(x[1]) or 0, x[0])):

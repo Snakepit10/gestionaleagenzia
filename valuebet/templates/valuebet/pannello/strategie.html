@@ -5,7 +5,7 @@
 {% for k, v in nascosti %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <div class="fs" style="margin-top:8px">{% include "valuebet/pannello/_filtri_segnale.html" %}</div>
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Filtra</button>{% if filtrato %}<a class="btn2" href="{{ link_pulito }}">Togli filtri</a>{% endif %}</div></details></form>
-<p class="info" style="margin:0 0 14px">{% if ripetuti %}Mostrati anche gli ordini ripetuti sulla stessa partita e mercato (altre linee, l'altro lato): vincono e perdono insieme e gonfiano i numeri. <a href="{{ link_rip }}">Tienine uno solo</a>{% else %}Un solo ordine per partita e mercato, il primo: tolti gli ordini ripetuti (altre linee, l'altro lato, lo stesso segnale di nuovo). <a href="{{ link_rip }}">Mostrali</a>{% endif %}</p>
+<p class="info" style="margin:0 0 14px">{% if ripetuti %}Mostrati anche gli ordini ripetuti nella stessa direzione su linee diverse (Over 164,5, Over 165,5…): vincono e perdono insieme e gonfiano i numeri. <a href="{{ link_rip }}">Tienine uno solo</a>{% else %}Un solo ordine per partita, mercato e direzione, il primo: tolti gli ordini ripetuti su altre linee. Il lato opposto resta. <a href="{{ link_rip }}">Mostrali</a>{% endif %}</p>
 <div class="grid gl">
 <div class="card"><h3>Strategie</h3><p class="sub">{{ gruppo_nome }} · vere = giocate sul conto · carta = ordini regolati alla quota chiesta</p>
 {% for x in elenco %}<a class="sl {% if x.scelta %}on{% endif %}" href="{{ x.link }}" style="display:block">
