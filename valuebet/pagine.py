@@ -22,13 +22,39 @@ TENUTI = ('g', 'p', 'da', 'a')
 
 
 def _link(request, percorso='', **cambi) -> str:
-    q = {k: v for k, v in request.GET.items() if v not in ('', None)}
+    q = {k: [v for v in vs if v not in ('', None)] for k, vs in request.GET.lists()}
+    q = {k: vs for k, vs in q.items() if vs}
     for k, v in cambi.items():
         if v in (None, ''):
             q.pop(k, None)
         else:
-            q[k] = v
-    return f'{percorso}?{urlencode(q)}' if q else (percorso or '?')
+            q[k] = [v]
+    return f'{percorso}?{urlencode(q, doseq=True)}' if q else (percorso or '?')
+
+
+MULTI = ('servizio', 'strategia', 'sport', 'mercato', 'sharp', 'lega', 'periodo', 'concessionario')
+NUMERI = ('qmin', 'qmax', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
+AVANZATI_N = ('sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
+
+
+def _filtri_segnale(request) -> tuple[dict, int, str]:
+    """Filtri a scelta multipla (vuoto = tutti) e avanzati, comuni a Backtest e Analisi: (filtri, quanti avanzati, link pulito)."""
+    f = {k: [x for x in request.GET.getlist(k) if x.strip()] for k in MULTI}
+    f |= {k: _numero(request.GET.get(k)) for k in NUMERI}
+    avanzati = sum(bool(f[k]) for k in ('lega', 'periodo', 'concessionario')) + sum(f[k] is not None for k in AVANZATI_N)
+    return f, avanzati, _link(request, **{k: None for k in MULTI + NUMERI})
+
+
+def _opzioni(f, sc, strategie=None) -> dict:
+    def opz(campo, valori, nome=lambda v: v):
+        return [(v, nome(v), v in f[campo]) for v in valori]
+    o = {'servizio': opz('servizio', sc['servizi'], lambda v: grafici.servizio(v)[0]),
+         'sport': opz('sport', sc['sport'], conti.nome_sport), 'mercato': opz('mercato', sc['mercati']),
+         'sharp': opz('sharp', sc['sharp']), 'periodo': [(v, n, v in f['periodo']) for v, n in sc['periodi']],
+         'concessionario': opz('concessionario', sc['concessionari']), 'lega': opz('lega', sc['leghe'])}
+    if strategie is not None:
+        o['strategia'] = opz('strategia', strategie)
+    return o
 
 
 def _base(request, sezione: str, g: str, p: conti.Periodo, periodi=True, carta=None) -> dict:
@@ -140,12 +166,12 @@ def lista(request):
 def analisi(request):
     """Analisi delle giocate vere: filtri, matrice a scelta, tabelle per dimensione. Mai la carta."""
     g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
-    f = _filtri(request)
-    f['esito'] = f['cerca'] = ''
+    f, avanzati, link_pulito = _filtri_segnale(request)
     tutte = conti.giocate(g, p)
     righe = conti.giocate(g, p, f)
     chiuse = [x for x in righe if x['chiusa']]
-    filtrato = any(f.get(k) not in ('', None) for k in ('servizio', 'strategia', 'sport', 'mercato', 'qmin', 'qmax'))
+    filtrato = any(bool(f[k]) for k in MULTI) or any(f[k] is not None for k in NUMERI)
+    sc = conti.scelte_carta(g)
     cum, curva = 0.0, []
     for x in chiuse:
         cum += x['unita']
@@ -161,14 +187,11 @@ def analisi(request):
         'per_servizio': conti.per_dimensione(righe, 'servizio'), 'per_quota': conti.per_dimensione(righe, 'quota'),
         'per_lega': conti.per_dimensione(righe, 'lega'), 'per_clv': conti.per_dimensione(righe, 'clv'),
 
-        'servizi': [(k, grafici.servizio(k)[0]) for k in sorted({x['servizio'] for x in tutte})],
-        'strategie': sorted({x['strategia'] for x in tutte if x['strategia']}),
-        'sport': [(k, conti.nome_sport(k)) for k in sorted({x['sport'] for x in tutte if x['sport']})],
-        'mercati': sorted({conti.nome_mercato(x['mercato']) for x in tutte if x['mercato']}),
+        'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito,
+        'opz': _opzioni(f, sc, sorted({x['strategia'] for x in tutte if x['strategia']})),
         'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 'r', 'c', 'r2', 'c2')],
-        'link_riepilogo': _link(request, '/valuebet/', servizio=None, strategia=None, sport=None, mercato=None, qmin=None, qmax=None, r=None, c=None, r2=None, c2=None),
-        'link_lista': _link(request, '/valuebet/giocate/', mercato=None, qmin=None, qmax=None, r=None, c=None, r2=None, c2=None),
-        'link_pulito': _link(request, servizio=None, strategia=None, sport=None, mercato=None, qmin=None, qmax=None),
+        'link_riepilogo': _link(request, '/valuebet/', **{k: None for k in MULTI + NUMERI + ('r', 'c', 'r2', 'c2')}),
+        'link_lista': _link(request, '/valuebet/giocate/', **{k: None for k in MULTI + NUMERI + ('r', 'c', 'r2', 'c2')}),
     }
     return render(request, 'valuebet/pannello/analisi.html', ctx)
 
@@ -239,28 +262,15 @@ def _numero(v, tipo=float):
 @require_GET
 def backtest(request):
     g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
-    # più valori per filtro (scelta multipla); vuoto = tutti
-    f = {k: [x for x in request.GET.getlist(k) if x.strip()] for k in ('servizio', 'sport', 'mercato', 'sharp', 'lega', 'periodo', 'concessionario')}
-    f |= {k: _numero(request.GET.get(k)) for k in ('qmin', 'qmax', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max',
-                                                    'lim_min', 'clv_min', 'clv_max')}
-    avanzati = sum(bool(f[k]) for k in ('lega', 'periodo', 'concessionario')) + sum(
-        f[k] is not None for k in ('sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max'))
+    f, avanzati, link_pulito = _filtri_segnale(request)
     ordini = conti.carta(g, p, f)
     c = conti.conti_carta(ordini)
     sc = conti.scelte_carta(g)
-    def opz(campo, valori, nome=lambda v: v):
-        return [(v, nome(v), v in f[campo]) for v in valori]
     ctx = _base(request, 'backtest', g, p, carta=True) | {
-        'c': c, 'f': f, 'scelte': sc, 'nomi_sport': conti.SPORT,
-        'opz': {'servizio': opz('servizio', sc['servizi'], lambda v: grafici.servizio(v)[0]),
-                'sport': opz('sport', sc['sport'], conti.nome_sport), 'mercato': opz('mercato', sc['mercati']),
-                'sharp': opz('sharp', sc['sharp']), 'periodo': [(v, n, v in f['periodo']) for v, n in sc['periodi']],
-                'concessionario': opz('concessionario', sc['concessionari']), 'lega': opz('lega', sc['leghe'])},
+        'c': c, 'f': f, 'scelte': sc, 'nomi_sport': conti.SPORT, 'opz': _opzioni(f, sc),
         'nomi_servizi': {k: v[0] for k, v in grafici.SERVIZI.items()},
         'avanzati': avanzati,
-        'link_pulito': _link(request, servizio=None, sport=None, mercato=None, sharp=None, lega=None, periodo=None, concessionario=None,
-                             qmin=None, qmax=None, sb_min=None, sb_max=None, qs_min=None, qs_max=None, vp_min=None, vp_max=None,
-                             lim_min=None, clv_min=None, clv_max=None),
+        'link_pulito': link_pulito,
         'graf': grafici.linee([(c['curva'], grafici.GIA, '')], h=260, etichette=c['giorni']) if c['curva'] else '',
         'm': _matrice(request, ordini, conti.DIM_CARTA, 'mercato', 'quota'),
         'm2': _matrice(request, ordini, conti.DIM_CARTA, 'sport', 'quota', pr='r2', pc='c2'),

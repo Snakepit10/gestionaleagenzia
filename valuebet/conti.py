@@ -141,26 +141,36 @@ def giocate(g: str, p: Periodo, filtri: dict | None = None) -> list[dict]:
         qs = qs.filter(piazzata_ms__lt=p.al_ms)
     righe = [dict(zip(CAMPI_G, r)) for r in qs.order_by('piazzata_ms').values_list(*CAMPI_G)]
     seg = {s[0]: s[1:] for s in Segnale.objects.filter(chiave__in={r['chiave'] for r in righe})
-           .values_list('chiave', 'evento', 'sport', 'mercato', 'lega', 'sharp', 'pin_limite', 'pct_surebet')}
+           .values_list('chiave', 'evento', 'sport', 'mercato', 'lega', 'sharp', 'pin_limite', 'pct_surebet',
+                        'periodo', 'concessionario', 'quota_sharp', 'pin_nvp')}
     ordn = {o[0]: o[1:] for o in Ordine.objects.filter(ordine__in={r['ordine'] for r in righe})
             .values_list('ordine', 'clv_chiusura', 'nvp_chiusura', 'limite_chiusura')}
     for r in righe:
-        ev, sp, me, lega, sharp, lim, sb = seg.get(r['chiave'], ('', '', '', '', '', None, None))
+        ev, sp, me, lega, sharp, lim, sb, per, conc, qs_, pnvp = seg.get(r['chiave'], ('', '', '', '', '', None, None, None, '', None, None))
         clv, nvp, limc = ordn.get(r['ordine'], (None, None, None))
         r.update(evento=ev or r['chiave'], sport=sp, mercato=me, lega=lega, sharp=sharp, limite=lim, pct_surebet=sb, t_ms=r['piazzata_ms'],
+                 periodo=per, concessionario=conc, quota_sharp=qs_,
+                 valore_pin=(r['quota'] / pnvp - 1) * 100 if r['quota'] and pnvp else None,
                  clv=clv, nvp=nvp, limite_chiusura=limc, chiusa=r['unita'] is not None and bool(r['esito']))
     f = filtri or {}
-    if f.get('servizio'):
-        righe = [r for r in righe if r['servizio'] == f['servizio']]
-    if f.get('strategia'):
-        righe = [r for r in righe if r['strategia'] == f['strategia']]
-    if f.get('sport'):
-        righe = [r for r in righe if r['sport'] == f['sport']]
+    def scelto(campo, valore):
+        sc = f.get(campo)
+        if not sc:
+            return True
+        return valore in sc if isinstance(sc, (list, tuple, set)) else valore == sc
+    righe = [r for r in righe if scelto('servizio', r['servizio']) and scelto('strategia', r['strategia'])
+             and scelto('sport', r['sport']) and scelto('sharp', r['sharp']) and scelto('lega', r['lega'])
+             and scelto('periodo', chiave_periodo(r['periodo'])) and scelto('concessionario', r['concessionario'])
+             and _dentro_n(r['pct_surebet'], f.get('sb_min'), f.get('sb_max'))
+             and _dentro_n(r['quota_sharp'], f.get('qs_min'), f.get('qs_max'))
+             and _dentro_n(r['valore_pin'], f.get('vp_min'), f.get('vp_max'))
+             and _dentro_n(r['limite'], f.get('lim_min'), None)
+             and _dentro_n(r['clv'] * 100 if r['clv'] is not None else None, f.get('clv_min'), f.get('clv_max'))]
     if f.get('esito'):
         e = f['esito']
         righe = [r for r in righe if (e == 'attesa' and not r['chiusa']) or r['esito'] == e]
     if f.get('mercato'):
-        righe = [r for r in righe if nome_mercato(r['mercato']) == f['mercato']]
+        righe = [r for r in righe if scelto('mercato', nome_mercato(r['mercato']))]
     if f.get('qmin') is not None:
         righe = [r for r in righe if r['quota'] is not None and r['quota'] >= f['qmin']]
     if f.get('qmax') is not None:

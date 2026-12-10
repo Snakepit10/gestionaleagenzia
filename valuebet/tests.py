@@ -226,6 +226,9 @@ class Pannello(TestCase):
         self.assertIn('Per strategia', html)
         self.assertIn('2 giocate chiuse con questi filtri', html)   # grafico delle unità: prematch singole
         self.assertIn('clipPath', html)
+        html = self.client.get('/valuebet/giocate/analisi/?g=pm-s&p=tutto&strategia=EV+Alpha&sport=CAL&sport=BAS').content.decode()
+        self.assertIn('2 giocate chiuse con questi filtri', html)   # scelta multipla
+        self.assertIn('Avanzate', html)
         r = self.client.get('/valuebet/giocate/analisi/?g=pm-s&p=tutto&qmin=2')
         self.assertIn('Nessuna giocata chiusa', r.content.decode())
 
