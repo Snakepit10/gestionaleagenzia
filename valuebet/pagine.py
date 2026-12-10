@@ -160,7 +160,7 @@ def analisi(request):
         'per_mercato': conti.per_dimensione(righe, 'mercato'), 'per_strategia': conti.per_dimensione(righe, 'strategia'),
         'per_servizio': conti.per_dimensione(righe, 'servizio'), 'per_quota': conti.per_dimensione(righe, 'quota'),
         'per_lega': conti.per_dimensione(righe, 'lega'), 'per_clv': conti.per_dimensione(righe, 'clv'),
-        'per_ora': conti.per_dimensione(righe, 'ora'), 'per_giorno': conti.per_dimensione(righe, 'giorno'),
+
         'servizi': [(k, grafici.servizio(k)[0]) for k in sorted({x['servizio'] for x in tutte})],
         'strategie': sorted({x['strategia'] for x in tutte if x['strategia']}),
         'sport': [(k, conti.nome_sport(k)) for k in sorted({x['sport'] for x in tutte if x['sport']})],
@@ -239,16 +239,28 @@ def _numero(v, tipo=float):
 @require_GET
 def backtest(request):
     g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
-    f = {k: request.GET.get(k, '').strip() for k in ('servizio', 'sport', 'mercato', 'sharp', 'lega')}
-    f |= {'qmin': _numero(request.GET.get('qmin')), 'qmax': _numero(request.GET.get('qmax')),
-          'ora_da': _numero(request.GET.get('ora_da'), int), 'ora_a': _numero(request.GET.get('ora_a'), int),
-          'giorni': [int(x) for x in request.GET.getlist('gs') if x.isdigit() and int(x) < 7]}
+    # più valori per filtro (scelta multipla); vuoto = tutti
+    f = {k: [x for x in request.GET.getlist(k) if x.strip()] for k in ('servizio', 'sport', 'mercato', 'sharp', 'lega', 'periodo', 'concessionario')}
+    f |= {k: _numero(request.GET.get(k)) for k in ('qmin', 'qmax', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max',
+                                                    'lim_min', 'clv_min', 'clv_max')}
+    avanzati = sum(bool(f[k]) for k in ('lega', 'periodo', 'concessionario')) + sum(
+        f[k] is not None for k in ('sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max'))
     ordini = conti.carta(g, p, f)
     c = conti.conti_carta(ordini)
+    sc = conti.scelte_carta(g)
+    def opz(campo, valori, nome=lambda v: v):
+        return [(v, nome(v), v in f[campo]) for v in valori]
     ctx = _base(request, 'backtest', g, p, carta=True) | {
-        'c': c, 'f': f, 'scelte': conti.scelte_carta(g), 'nomi_sport': conti.SPORT,
+        'c': c, 'f': f, 'scelte': sc, 'nomi_sport': conti.SPORT,
+        'opz': {'servizio': opz('servizio', sc['servizi'], lambda v: grafici.servizio(v)[0]),
+                'sport': opz('sport', sc['sport'], conti.nome_sport), 'mercato': opz('mercato', sc['mercati']),
+                'sharp': opz('sharp', sc['sharp']), 'periodo': [(v, n, v in f['periodo']) for v, n in sc['periodi']],
+                'concessionario': opz('concessionario', sc['concessionari']), 'lega': opz('lega', sc['leghe'])},
         'nomi_servizi': {k: v[0] for k, v in grafici.SERVIZI.items()},
-        'giorni_sett': list(enumerate(['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'])),
+        'avanzati': avanzati,
+        'link_pulito': _link(request, servizio=None, sport=None, mercato=None, sharp=None, lega=None, periodo=None, concessionario=None,
+                             qmin=None, qmax=None, sb_min=None, sb_max=None, qs_min=None, qs_max=None, vp_min=None, vp_max=None,
+                             lim_min=None, clv_min=None, clv_max=None),
         'graf': grafici.linee([(c['curva'], grafici.GIA, '')], h=260, etichette=c['giorni']) if c['curva'] else '',
         'm': _matrice(request, ordini, conti.DIM_CARTA, 'mercato', 'quota'),
         'm2': _matrice(request, ordini, conti.DIM_CARTA, 'sport', 'quota', pr='r2', pc='c2'),

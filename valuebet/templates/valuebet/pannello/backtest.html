@@ -3,19 +3,28 @@
 {% block corpo %}{% with titolo="Backtest" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
 <p class="note" style="margin:0 0 14px">Numeri sul passato, solo carta: ogni ordine (simulato o vero) regolato alla quota chiesta, a puntata fissa. Formulano ipotesi, non le confermano. Mai sommati alle giocate vere.</p>
 <div class="grid gl">
-<form class="card" method="get"><h3>Filtri noti al segnale</h3><p class="sub">entrano nella condizione della strategia</p>
+<form class="card" method="get"><h3>Filtri noti al segnale</h3><p class="sub">entrano nella condizione della strategia · si possono scegliere più valori; nessuno = tutti</p>
 <input type="hidden" name="g" value="{{ g }}">{% if request.GET.p %}<input type="hidden" name="p" value="{{ request.GET.p }}">{% endif %}
-<label class="f">Servizio<select name="servizio"><option value="">tutti</option>{% for s in scelte.servizi %}<option value="{{ s }}" {% if f.servizio == s %}selected{% endif %}>{% for k, v in nomi_servizi.items %}{% if k == s %}{{ v }}{% endif %}{% endfor %}{% if s not in nomi_servizi %}{{ s }}{% endif %}</option>{% endfor %}</select></label>
-<label class="f">Sport<select name="sport"><option value="">tutti</option>{% for s in scelte.sport %}<option value="{{ s }}" {% if f.sport == s %}selected{% endif %}>{% for k, v in nomi_sport.items %}{% if k == s %}{{ v }}{% endif %}{% endfor %}{% if s not in nomi_sport %}{{ s }}{% endif %}</option>{% endfor %}</select></label>
-<label class="f">Mercato<select name="mercato"><option value="">tutti</option>{% for s in scelte.mercati %}<option {% if f.mercato == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
-<label class="f">Lega<input name="lega" value="{{ f.lega }}" placeholder="nome esatto" style="max-width:62%"></label>
-<label class="f">Sharp<select name="sharp"><option value="">tutti</option>{% for s in scelte.sharp %}<option {% if f.sharp == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+{% if periodo.da %}<input type="hidden" name="da" value="{{ periodo.da }}">{% endif %}{% if periodo.a %}<input type="hidden" name="a" value="{{ periodo.a }}">{% endif %}
+{% include "valuebet/pannello/_scelte.html" with titolo="Servizio" nome="servizio" voci=opz.servizio %}
+{% include "valuebet/pannello/_scelte.html" with titolo="Sport" nome="sport" voci=opz.sport %}
+{% include "valuebet/pannello/_scelte.html" with titolo="Mercato" nome="mercato" voci=opz.mercato %}
+{% include "valuebet/pannello/_scelte.html" with titolo="Sharp" nome="sharp" voci=opz.sharp %}
 <label class="f">Quota da / a<span><input name="qmin" size="4" value="{{ f.qmin|default_if_none:'' }}"> – <input name="qmax" size="4" value="{{ f.qmax|default_if_none:'' }}"></span></label>
-<label class="f">Ora del giorno<span><input name="ora_da" size="2" value="{{ f.ora_da|default_if_none:'' }}"> – <input name="ora_a" size="2" value="{{ f.ora_a|default_if_none:'' }}"></span></label>
-<div class="f" style="display:block;padding:7px 0;border-bottom:1px solid #262626;font-size:13px">Giorno della settimana<br>
-{% for i, n in giorni_sett %}<label style="margin-right:6px;font-size:12px"><input type="checkbox" name="gs" value="{{ i }}" {% if i in f.giorni %}checked{% endif %}> {{ n }}</label>{% endfor %}</div>
+<details class="av" {% if avanzati %}open{% endif %}><summary>Avanzate{% if avanzati %} · {{ avanzati }} attiv{{ avanzati|pluralize:"o,i" }}{% endif %}</summary>
+<label class="f">Surebet % da / a<span><input name="sb_min" size="4" value="{{ f.sb_min|default_if_none:'' }}"> – <input name="sb_max" size="4" value="{{ f.sb_max|default_if_none:'' }}"></span></label>
+<label class="f">Quota sharp da / a<span><input name="qs_min" size="4" value="{{ f.qs_min|default_if_none:'' }}"> – <input name="qs_max" size="4" value="{{ f.qs_max|default_if_none:'' }}"></span></label>
+{% include "valuebet/pannello/_scelte.html" with titolo="Periodo" nome="periodo" voci=opz.periodo %}
+{% if opz.concessionario|length > 1 %}{% include "valuebet/pannello/_scelte.html" with titolo="Concessionario" nome="concessionario" voci=opz.concessionario %}{% endif %}
+<div class="f2"><span>Lega <small>(Ctrl/⌘ per sceglierne più d'una)</small></span>
+<select name="lega" multiple size="7">{% for v, n, on in opz.lega %}<option value="{{ v }}" {% if on %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+<p class="sub" style="margin:10px 0 2px;color:#e0b050">Noti solo dopo il segnale: servono a capire, non entrano in una strategia</p>
+<label class="f">Valore contro Pinnacle % da / a<span><input name="vp_min" size="4" value="{{ f.vp_min|default_if_none:'' }}"> – <input name="vp_max" size="4" value="{{ f.vp_max|default_if_none:'' }}"></span></label>
+<label class="f">Limite Pinnacle da<span><input name="lim_min" size="6" value="{{ f.lim_min|default_if_none:'' }}"></span></label>
+<label class="f">CLV alla chiusura % da / a<span><input name="clv_min" size="4" value="{{ f.clv_min|default_if_none:'' }}"> – <input name="clv_max" size="4" value="{{ f.clv_max|default_if_none:'' }}"></span></label>
+</details>
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Calcola</button>
-<span class="btn2" title="arriva con i comandi dal sito">Metti in prova</span></div>
+<a class="btn2" href="{{ link_pulito }}">Togli filtri</a><span class="btn2" title="arriva con i comandi dal sito">Metti in prova</span></div>
 <p class="sub" style="margin-top:8px">«Metti in prova» registra la strategia dal nodo di casa: arriva con i comandi.</p></form>
 <div class="col">
 <div class="kpi k5">

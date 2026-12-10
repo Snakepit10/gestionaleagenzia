@@ -268,6 +268,19 @@ class Pannello(TestCase):
         self.assertNotIn('+8,5', html)       # il live resta fuori
         self.assertEqual(self.client.get('/valuebet/backtest/?g=pm-s&sport=CAL').status_code, 200)
 
+    def test_backtest_scelta_multipla_e_avanzate(self):
+        from .models import Segnale
+        Segnale.objects.filter(chiave='CPM|0').update(pct_surebet=2.5, periodo=0)
+        Segnale.objects.filter(chiave='CPM|1').update(pct_surebet=0.4, periodo=1)
+        html = self.client.get('/valuebet/backtest/?g=pm-s&sport=BAS&sport=CAL').content.decode()
+        self.assertIn('−0,5', html)                           # tutti e due gli ordini prematch
+        html = self.client.get('/valuebet/backtest/?g=pm-s&sb_min=1').content.decode()
+        self.assertIn('+0,5', html)                           # solo quello con la surebet al 2,5%
+        self.assertIn('1 attivo', html)                       # le avanzate restano aperte e dicono quanti filtri
+        html = self.client.get('/valuebet/backtest/?g=pm-s&periodo=1').content.decode()
+        self.assertIn('−1,0', html)
+        self.assertNotIn('Giorno della settimana', html)
+
     def test_comandi_e_sistema(self):
         for u in ('/valuebet/comandi/', '/valuebet/sistema/'):
             self.assertEqual(self.client.get(u).status_code, 200)

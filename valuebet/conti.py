@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone as tz
 from zoneinfo import ZoneInfo
 
+from django.db import models
+
 from .models import Giocata, Istantanea, Ordine, Segnale, Strategia, StrategiaOrdine, Tentativo
 
 ROMA = ZoneInfo('Europe/Rome')
@@ -337,8 +339,8 @@ DIMENSIONI = {
     'ora': ('Ora del giorno', lambda r: FASCE_ORA[_ms_roma(r).hour // 6], FASCE_ORA),
     'giorno': ('Giorno della settimana', lambda r: GIORNI_SETT[_ms_roma(r).weekday()], GIORNI_SETT),
 }
-DIM_GIOCATE = ['sport', 'mercato', 'quota', 'servizio', 'strategia', 'lega', 'sharp', 'surebet', 'clv', 'ora', 'giorno']
-DIM_CARTA = ['sport', 'mercato', 'quota', 'servizio', 'lega', 'sharp', 'surebet', 'clv', 'ora', 'giorno']
+DIM_GIOCATE = ['sport', 'mercato', 'quota', 'servizio', 'strategia', 'lega', 'sharp', 'surebet', 'clv']
+DIM_CARTA = ['sport', 'mercato', 'quota', 'servizio', 'lega', 'sharp', 'surebet', 'clv']
 
 
 def dimensione(chiave, ammesse, base):
@@ -404,7 +406,37 @@ def campione(righe) -> dict:
 
 # ---------------------------------------------------------------- carta (backtest)
 CAMPI_O = ('ordine', 'chiave', 'creato_ms', 'importo', 'esito_carta', 'profitto_carta', 'quota_chiesta', 'clv_chiusura')
-CAMPI_S = ('chiave', 'modo', 'tipo', 'servizio', 'sport', 'mercato', 'sharp', 'quota_gb', 'pct_surebet', 'edge', 'lega', 'evento')
+CAMPI_S = ('chiave', 'modo', 'tipo', 'servizio', 'sport', 'mercato', 'sharp', 'quota_gb', 'pct_surebet', 'edge', 'lega', 'evento',
+           'periodo', 'quota_sharp', 'concessionario', 'pin_nvp', 'pin_limite')
+
+
+def chiave_periodo(v) -> str:
+    """I periodi da 100 in su sono singoli game del tennis (set·game): si scelgono tutti insieme."""
+    if v in (None, ''):
+        return ''
+    return 'game' if int(v) >= 100 else str(int(v))
+
+
+def nome_periodo(v) -> str:
+    """Periodo di BetBurger: 0 partita nei tempi regolamentari, −1/−2 con supplementari, 1-9 tempo/set/quarto."""
+    if v in (None, ''):
+        return '—'
+    if v == 'game':
+        return 'singoli game del tennis'
+    v = int(v)
+    if v == 0:
+        return 'partita, tempi regolamentari'
+    if v in (-1, -2):
+        return 'partita, con supplementari' + (' e rigori' if v == -2 else '')
+    if 1 <= v <= 9:
+        return f'{v}° periodo (tempo, set o quarto)'
+    return f'codice {v}'
+
+
+def _dentro_n(v, lo, hi) -> bool:
+    if lo is None and hi is None:
+        return True
+    return v is not None and (lo is None or v >= lo) and (hi is None or v <= hi)
 
 
 def carta(g: str, p: Periodo, f: dict, ordini_di: set | None = None) -> list[dict]:
@@ -423,32 +455,25 @@ def carta(g: str, p: Periodo, f: dict, ordini_di: set | None = None) -> list[dic
     sq = Segnale.objects.filter(modo=modo)
     seg = {r[0]: dict(zip(CAMPI_S, r)) for r in sq.values_list(*CAMPI_S)}
     out = []
-    qmin, qmax = f.get('qmin'), f.get('qmax')
+    def scelto(campo, valore):
+        sc = f.get(campo)
+        return not sc or valore in sc
     for o in ordini:
         s = seg.get(o['chiave'])
         if not s or (s['tipo'] or ('multipla' if o['chiave'].startswith('PM|PTM') else 'singola')) != tipo:
             continue
-        if f.get('servizio') and s['servizio'] != f['servizio']:
-            continue
-        if f.get('sport') and s['sport'] != f['sport']:
-            continue
-        if f.get('lega') and s['lega'] != f['lega']:
-            continue
-        if f.get('mercato') and nome_mercato(s['mercato']) != f['mercato']:
-            continue
-        if f.get('sharp') and s['sharp'] != f['sharp']:
+        if not (scelto('servizio', s['servizio']) and scelto('sport', s['sport']) and scelto('sharp', s['sharp'])
+                and scelto('lega', s['lega']) and scelto('mercato', nome_mercato(s['mercato']))
+                and scelto('periodo', chiave_periodo(s['periodo']))
+                and scelto('concessionario', s['concessionario'])):
             continue
         q = o['quota_chiesta'] or s['quota_gb']
-        if qmin is not None and (q is None or q < qmin):
-            continue
-        if qmax is not None and (q is None or q > qmax):
-            continue
-        t = datetime.fromtimestamp(o['creato_ms'] / 1000, ROMA)
-        if f.get('ora_da') is not None and t.hour < f['ora_da']:
-            continue
-        if f.get('ora_a') is not None and t.hour > f['ora_a']:
-            continue
-        if f.get('giorni') and t.weekday() not in f['giorni']:
+        valore = (q / s['pin_nvp'] - 1) * 100 if q and s['pin_nvp'] else None
+        clv = o['clv_chiusura'] * 100 if o['clv_chiusura'] is not None else None
+        if not (_dentro_n(q, f.get('qmin'), f.get('qmax')) and _dentro_n(s['pct_surebet'], f.get('sb_min'), f.get('sb_max'))
+                and _dentro_n(s['quota_sharp'], f.get('qs_min'), f.get('qs_max'))
+                and _dentro_n(valore, f.get('vp_min'), f.get('vp_max')) and _dentro_n(s['pin_limite'], f.get('lim_min'), None)
+                and _dentro_n(clv, f.get('clv_min'), f.get('clv_max'))):
             continue
         o.update(s, quota=q, unita=o['profitto_carta'] / (o['importo'] or 1), t_ms=o['creato_ms'], chiusa=True, clv=o['clv_chiusura'])
         out.append(o)
@@ -484,8 +509,12 @@ def scelte_carta(g: str) -> dict:
     modo = GRUPPI[g][0]
     qs = Segnale.objects.filter(modo=modo)
     def distinti(campo): return sorted(x for x in qs.values_list(campo, flat=True).distinct() if x)
+    periodi = sorted({chiave_periodo(x) for x in qs.values_list('periodo', flat=True).distinct() if x is not None},
+                     key=lambda v: (2, 0) if v == 'game' else (int(v) > 0, abs(int(v))))
+    leghe = [x['lega'] for x in qs.exclude(lega='').values('lega').annotate(n=models.Count('id')).order_by('-n')]
     return {'servizi': distinti('servizio'), 'sport': distinti('sport'), 'sharp': distinti('sharp'),
-            'mercati': sorted({nome_mercato(m) for m in distinti('mercato')})}
+            'mercati': sorted({nome_mercato(m) for m in distinti('mercato')}), 'leghe': leghe,
+            'periodi': [(v, nome_periodo(v)) for v in periodi], 'concessionari': distinti('concessionario')}
 
 
 # ---------------------------------------------------------------- tutte le strategie (vere, carta, conto del PC)
