@@ -123,3 +123,39 @@ class Accesso(TestCase):
     def test_elenco_utenti(self):
         self.client.login(username='capo', password='pw-lunga-123')
         self.assertEqual(self.client.get('/valuebet/codice/').status_code, 403)
+
+
+@override_settings(VALUEBET_CHIAVE=CHIAVE)
+class Magazzino(TestCase):
+    """Righe del registro dal PC di casa (10/12/2026)."""
+
+    def manda(self, tabella, righe, chiave=CHIAVE):
+        corpo = gzip.compress(json.dumps({'tabella': tabella, 'righe': righe}).encode())
+        return self.client.post('/valuebet/api/righe/', data=corpo, content_type='application/octet-stream',
+                                HTTP_AUTHORIZATION=f'Bearer {chiave}')
+
+    def giocata(self, **k):
+        return {'giocata': 1, 'ordine': 10, 'chiave': 'PM|PT1|2|0|0', 'servizio': 'ev_alpha', 'tipo': 'singola', 'modo': 'PM',
+                'strategia': 'ag-x', 'quota': 2.0, 'importo': 5.0, 'piazzata_ms': 1000, 'esito': 'vinta', 'profitto': 5.0,
+                'unita': 1.0, 'regolata_ms': 2000, 'riconciliata': True, **k}
+
+    def test_chiave_e_campi(self):
+        from .models import Giocata
+        self.assertEqual(self.manda('giocata', [self.giocata()], 'x' * 40).status_code, 401)
+        self.assertEqual(self.manda('giocata', [self.giocata(saldo=3)]).status_code, 400)      # campo sconosciuto
+        self.assertEqual(self.manda('altro', []).status_code, 400)
+        self.assertFalse(Giocata.objects.exists())
+        self.assertEqual(self.client.get('/valuebet/api/totali/').status_code, 401)
+
+    def test_due_volte_si_aggiorna(self):
+        from .models import Giocata, Gamba
+        self.assertEqual(self.manda('giocata', [self.giocata(esito='in_attesa', profitto=None, unita=None)]).status_code, 200)
+        self.assertEqual(self.manda('giocata', [self.giocata(), self.giocata(giocata=2, servizio='betburger', profitto=-5.0, unita=-1.0, esito='persa')]).json()['scritte'], 2)
+        self.assertEqual(Giocata.objects.count(), 2)
+        self.assertEqual(Giocata.objects.get(giocata=1).esito, 'vinta')
+        self.manda('gamba', [{'chiave': 'PM|PTMa', 'n': 0, 'si': 1, 'quota': 2.0, 'esito': None}])
+        self.manda('gamba', [{'chiave': 'PM|PTMa', 'n': 0, 'si': 1, 'quota': 2.1}])
+        self.assertEqual(Gamba.objects.get().quota, 2.1)
+        t = self.client.get('/valuebet/api/totali/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()
+        self.assertEqual((t['giocata']['righe'], t['giocata']['profitto'], t['giocata']['unita']), (2, 0.0, 0.0))
+        self.assertEqual(t['giocata']['per_servizio']['ev_alpha'], {'righe': 1, 'profitto': 5.0, 'unita': 1.0})

@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from . import totp
+from . import magazzino, totp
 from .models import Accesso, Istantanea, SecondoFattore
 
 NOMI = {'pagina', 'stato', 'partite', 'rapporti', 'analisi_stato', 'analisi_schede'}
@@ -65,12 +65,50 @@ def protetta(vista):
 
 # ---------------------------------------------------------------- arrivo dal server Valuebet
 
+def _chiave_giusta(request) -> bool:
+    chiave = getattr(settings, 'VALUEBET_CHIAVE', '')
+    dato = request.META.get('HTTP_AUTHORIZATION', '')
+    return bool(chiave) and len(chiave) >= 32 and hmac.compare_digest(dato.encode(), f'Bearer {chiave}'.encode())
+
+
+def _aperto(request) -> bytes:
+    d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    corpo = d.decompress(request.body, MASSIMO_APERTO)
+    if d.unconsumed_tail:
+        raise OverflowError
+    return corpo
+
+
+@csrf_exempt
+@require_POST
+def righe(request):
+    """Magazzino analitico (10/12/2026): righe nuove o cambiate del registro, dal PC di casa."""
+    if not _chiave_giusta(request):
+        return JsonResponse({'errore': 'non autorizzato'}, status=401)
+    if int(request.META.get('CONTENT_LENGTH') or 0) > MASSIMO_ARRIVO:
+        return JsonResponse({'errore': 'troppo grande'}, status=413)
+    try:
+        d = json.loads(_aperto(request))
+        n = magazzino.scrivi(str(d['tabella']), d['righe'])
+    except OverflowError:
+        return JsonResponse({'errore': 'troppo grande'}, status=413)
+    except (zlib.error, ValueError, KeyError, TypeError) as e:
+        return JsonResponse({'errore': f'pacchetto illeggibile: {str(e)[:200]}'}, status=400)
+    return JsonResponse({'ok': True, 'scritte': n})
+
+
+@csrf_exempt
+@require_GET
+def totali(request):
+    if not _chiave_giusta(request):
+        return JsonResponse({'errore': 'non autorizzato'}, status=401)
+    return JsonResponse(magazzino.totali())
+
+
 @csrf_exempt
 @require_POST
 def ricevi(request):
-    chiave = getattr(settings, 'VALUEBET_CHIAVE', '')
-    dato = request.META.get('HTTP_AUTHORIZATION', '')
-    if not chiave or len(chiave) < 32 or not hmac.compare_digest(dato.encode(), f'Bearer {chiave}'.encode()):
+    if not _chiave_giusta(request):
         return JsonResponse({'errore': 'non autorizzato'}, status=401)
     if int(request.META.get('CONTENT_LENGTH') or 0) > MASSIMO_ARRIVO:
         return JsonResponse({'errore': 'troppo grande'}, status=413)
