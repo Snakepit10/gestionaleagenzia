@@ -45,6 +45,31 @@ def _filtri_segnale(request) -> tuple[dict, int, str]:
     return f, avanzati, _link(request, **{k: None for k in MULTI + NUMERI})
 
 
+NOMI_NUMERI = {'qmin': 'quota da', 'qmax': 'quota fino a', 'sb_min': 'surebet da', 'sb_max': 'surebet fino a',
+               'qs_min': 'quota sharp da', 'qs_max': 'quota sharp fino a', 'vp_min': 'valore Pinnacle da',
+               'vp_max': 'valore Pinnacle fino a', 'lim_min': 'limite Pinnacle da', 'clv_min': 'CLV da', 'clv_max': 'CLV fino a'}
+NOMI_MULTI = {'servizio': 'servizio', 'strategia': 'strategia', 'sport': 'sport', 'mercato': 'mercato', 'sharp': 'sharp',
+              'lega': 'lega', 'periodo': 'periodo', 'concessionario': 'concessionario'}
+
+
+def _attivi(request, f) -> list[tuple[str, str]]:
+    """I filtri accesi, uno per valore, ognuno con il collegamento che toglie SOLO quel valore."""
+    def senza(chiave, valore=None):
+        q = [(k, v) for k, vs in request.GET.lists() for v in vs
+             if v not in ('', None) and not (k == chiave and (valore is None or v == valore))]
+        return '?' + urlencode(q)
+    fuori = []
+    for k in MULTI:
+        for v in f.get(k) or []:
+            nome = (grafici.servizio(v)[0] if k == 'servizio' else conti.nome_sport(v) if k == 'sport'
+                    else conti.nome_periodo(v) if k == 'periodo' else v)
+            fuori.append((f'{NOMI_MULTI[k]}: {nome}', senza(k, v)))
+    for k in NUMERI:
+        if f.get(k) is not None:
+            fuori.append((f"{NOMI_NUMERI[k]} {f[k]:g}".replace('.', ','), senza(k)))
+    return fuori
+
+
 def _opzioni(f, sc, strategie=None) -> dict:
     def opz(campo, valori, nome=lambda v: v):
         return [(v, nome(v), v in f[campo]) for v in valori]
@@ -187,7 +212,7 @@ def analisi(request):
         'per_servizio': conti.per_dimensione(righe, 'servizio'), 'per_quota': conti.per_dimensione(righe, 'quota'),
         'per_lega': conti.per_dimensione(righe, 'lega'), 'per_clv': conti.per_dimensione(righe, 'clv'),
 
-        'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito,
+        'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito, 'attivi': _attivi(request, f),
         'opz': _opzioni(f, sc, sorted({x['strategia'] for x in tutte if x['strategia']})),
         'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 'r', 'c', 'r2', 'c2')],
         'link_riepilogo': _link(request, '/valuebet/', **{k: None for k in MULTI + NUMERI + ('r', 'c', 'r2', 'c2')}),
@@ -221,7 +246,7 @@ def strategie(request):
         'elenco': elenco, 'scelta': scelta, 'anche_ritirate': anche_ritirate,
         'link_ritirate': _link(request, tutte=None if anche_ritirate else '1'),
         'ritirate': Strategia.objects.filter(stato='ritirata').count(),
-        'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito, 'opz': _opzioni(f, conti.scelte_carta(g)),
+        'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito, 'opz': _opzioni(f, conti.scelte_carta(g)), 'attivi': _attivi(request, f),
         'filtrato': conti.filtrato(f),
         'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 's', 'tutte', 'vista')],
     }
@@ -276,7 +301,7 @@ def backtest(request):
     c = conti.conti_carta(ordini)
     sc = conti.scelte_carta(g)
     ctx = _base(request, 'backtest', g, p, carta=True) | {
-        'c': c, 'f': f, 'scelte': sc, 'nomi_sport': conti.SPORT, 'opz': _opzioni(f, sc),
+        'c': c, 'f': f, 'scelte': sc, 'nomi_sport': conti.SPORT, 'opz': _opzioni(f, sc), 'attivi': _attivi(request, f),
         'nomi_servizi': {k: v[0] for k, v in grafici.SERVIZI.items()},
         'avanzati': avanzati,
         'link_pulito': link_pulito,

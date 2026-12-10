@@ -1,1 +1,1 @@
-{% if voci %}<div class="f2"><span>{{ titolo }}</span><div class="ck">{% for v, n, on in voci %}<label class="{% if on %}on{% endif %}"><input type="checkbox" name="{{ nome }}" value="{{ v }}" {% if on %}checked{% endif %}>{{ n }}</label>{% endfor %}</div></div>{% endif %}
+{% if voci %}<div class="f2"><span>{{ titolo }}</span><div class="ck">{% for v, n, on in voci %}<label class="{% if on %}on{% endif %}"><input type="checkbox" name="{{ nome }}" value="{{ v }}" {% if on %}checked{% endif %} onchange="this.form.submit()">{{ n }}</label>{% endfor %}</div></div>{% endif %}

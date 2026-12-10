@@ -1,3 +1,4 @@
+{% if attivi %}<div class="att">{% for nome, link in attivi %}<a href="{{ link }}" title="togli questo filtro">{{ nome }} <b>×</b></a>{% endfor %}</div>{% endif %}
 {% if opz.strategia %}{% include "valuebet/pannello/_scelte.html" with titolo="Strategia" nome="strategia" voci=opz.strategia %}{% endif %}
 {% include "valuebet/pannello/_scelte.html" with titolo="Servizio" nome="servizio" voci=opz.servizio %}
 {% include "valuebet/pannello/_scelte.html" with titolo="Sport" nome="sport" voci=opz.sport %}

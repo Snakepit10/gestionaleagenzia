@@ -298,6 +298,9 @@ class Pannello(TestCase):
         html = self.client.get('/valuebet/backtest/?g=pm-s&periodo=1').content.decode()
         self.assertIn('−1,0', html)
         self.assertNotIn('Giorno della settimana', html)
+        html = self.client.get('/valuebet/backtest/?g=pm-s&sport=BAS&sport=CAL&sb_min=1').content.decode()
+        self.assertIn('href="?g=pm-s&amp;sport=CAL&amp;sb_min=1"', html)      # toglie solo «sport: Basket»
+        self.assertIn('href="?g=pm-s&amp;sport=BAS&amp;sport=CAL"', html)     # toglie solo la surebet
 
     def test_comandi_e_sistema(self):
         for u in ('/valuebet/comandi/', '/valuebet/sistema/'):
