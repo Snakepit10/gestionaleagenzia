@@ -349,16 +349,17 @@ class Pannello(TestCase):
     def test_metti_in_prova_e_versione_nuova(self):
         import json as _j
         from .models import Comando, Segnale
-        Segnale.objects.create(chiave='PMX|1', modo='PM', tipo='singola', sport='CAL', mercato='OU-TO', rilevato_ms=1)
-        Segnale.objects.create(chiave='PMX|2', modo='PM', tipo='singola', sport='CAL', mercato='Total · Over 2.5', rilevato_ms=1)
+        Segnale.objects.create(chiave='PMX|1', modo='PM', tipo='singola', sport='CAL', mercato='OU-TO', rilevato_ms=1, servizio='betburger')
+        Segnale.objects.create(chiave='PMX|2', modo='PM', tipo='singola', sport='CAL', mercato='Total · Over 2.5', rilevato_ms=1, servizio='ev_alpha')
         html = self.client.get('/valuebet/backtest/?g=pm-s&sport=CAL&mercato=Under/Over&qmin=2').content.decode()
-        self.assertIn("s.modo = &#x27;PM&#x27; AND s.tipo = &#x27;singola&#x27; AND s.sport IN (&#x27;CAL&#x27;)", html)
+        self.assertIn("s.modo = &#x27;PM&#x27; AND s.tipo = &#x27;singola&#x27; AND s.servizio IN", html)
         self.assertIn('o.quota_chiesta &gt;= 2', html)
         self.client.post('/valuebet/strategie/nuova/', {'q': 'g=pm-s&sport=CAL&mercato=Under/Over&qmin=2', 'titolo': 'Calcio over'})
         c = Comando.objects.get()
         v = _j.loads(c.valore)
         self.assertEqual((c.tipo, c.gioco, v['titolo'], v['versione_di']), ('strategia_nuova', False, 'Calcio over', None))
         self.assertIn("s.mercato LIKE 'OU-%' OR s.mercato LIKE 'Total ·%'", v['condizione'])
+        self.assertIn("s.servizio IN ('betburger', 'ev_alpha')", v['condizione'])     # tutti, come nel Backtest
         # un filtro noto solo dopo il segnale non entra in una strategia
         self.client.post('/valuebet/strategie/nuova/', {'q': 'g=pm-s&clv_min=1', 'titolo': 'Con CLV'})
         self.assertEqual(Comando.objects.count(), 1)

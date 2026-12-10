@@ -489,6 +489,12 @@ def condizione_da_filtri(g: str, f: dict) -> tuple[str | None, str | None]:
         return None, 'i filtri in giallo (valore e limite Pinnacle, CLV) si sanno solo dopo il segnale: toglili per metterla in prova'
     parti = [f"s.modo = '{modo}'", f"s.tipo = '{tipo}'"]
     try:
+        # senza servizio scelto il nodo conterebbe solo BetBurger (regola dei servizi): si nominano tutti quelli del gruppo,
+        # così la strategia conta gli stessi ordini del Backtest
+        if not f.get('servizio'):
+            tutti = sorted({x for (x,) in Segnale.objects.filter(modo=modo, tipo=tipo).values_list('servizio').distinct() if x})
+            if tutti:
+                parti.append(f"s.servizio IN ({', '.join(_testo_sql(v) for v in tutti)})")
         for campo in ('servizio', 'sport', 'sharp', 'lega', 'concessionario'):
             if f.get(campo):
                 parti.append(f"s.{campo} IN ({', '.join(_testo_sql(v) for v in sorted(set(f[campo])))})")
