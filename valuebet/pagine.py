@@ -49,7 +49,7 @@ def _filtri_segnale(request) -> tuple[dict, int, str]:
     return f, avanzati, _link(request, **{k: None for k in MULTI + NUMERI})
 
 
-NOMI_NUMERI = {'qmin': 'quota da', 'qmax': 'quota fino a', 'sb_min': 'surebet da', 'sb_max': 'surebet fino a',
+NOMI_NUMERI = {'qmin': 'quota da', 'qmax': 'quota fino a', 'sb_min': 'value al segnale da', 'sb_max': 'value al segnale fino a',
                'qs_min': 'quota sharp da', 'qs_max': 'quota sharp fino a', 'vp_min': 'valore Pinnacle da',
                'vp_max': 'valore Pinnacle fino a', 'lim_min': 'limite Pinnacle da', 'clv_min': 'CLV da', 'clv_max': 'CLV fino a'}
 NOMI_MULTI = {'servizio': 'servizio', 'strategia': 'strategia', 'sport': 'sport', 'mercato': 'mercato', 'sharp': 'sharp',

@@ -60,7 +60,7 @@
 {% else %}<div class="tab"><table>
 <tr><th class="l">Quando</th><th class="l">Partita</th><th>Quota</th><th class="l">Ordine</th><th>Carta</th><th>Unità</th><th>CLV</th></tr>
 {% for o in elenco_o %}<tr><td class="l">{{ o.quando }}</td>
-<td class="l w"><span class="dot" style="background:{{ o.colore }}"></span>{{ o.evento|truncatechars:48 }}<br><small style="color:#878787">{{ o.etichetta }} · {{ o.sport_nome }} · {{ o.mercato_nome }}{% if o.pct_surebet is not None %} · surebet {{ o.pct_surebet|num0:1 }}%{% endif %}</small></td>
+<td class="l w"><span class="dot" style="background:{{ o.colore }}"></span>{{ o.evento|truncatechars:48 }}<br><small style="color:#878787">{{ o.etichetta }} · {{ o.sport_nome }} · {{ o.mercato_nome }}{% if o.pct_surebet is not None %} · {% if o.servizio == 'betburger' %}surebet{% else %}value{% endif %} {{ o.pct_surebet|num0:1 }}%{% endif %}</small></td>
 <td>{{ o.quota|num0 }}</td>
 <td class="l"><span class="pill {% if o.giocata %}ok{% elif o.tentativi %}ko{% elif o.modalita == 'reale' %}at{% endif %}">{% if o.giocata %}giocata{% elif o.tentativi %}tentata, non presa{% elif o.modalita == 'reale' %}vera, non tentata{% else %}carta{% endif %}</span>
 {% if o.motivo_chiusura and not o.giocata and o.motivo_chiusura|slice:':11' != 'simulazione' %}<br><small style="color:#878787">{{ o.motivo_chiusura|truncatechars:60 }}</small>{% endif %}</td>

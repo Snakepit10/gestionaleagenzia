@@ -346,7 +346,7 @@ DIMENSIONI = {
     'strategia': ('Strategia', lambda r: r.get('strategia') or '—', None),
     'lega': ('Lega', lambda r: r.get('lega') or '—', None),
     'sharp': ('Sharp', lambda r: r.get('sharp') or '—', None),
-    'surebet': ('Surebet % al segnale', lambda r: _fascia(r.get('pct_surebet'), [0.5, 1, 2, 4], FASCE_SUREBET), FASCE_SUREBET),
+    'surebet': ('Value al segnale % (BetBurger: surebet)', lambda r: _fascia(r.get('pct_surebet'), [0.5, 1, 2, 4], FASCE_SUREBET), FASCE_SUREBET),
     'clv': ('CLV alla chiusura', lambda r: _fascia(None if r.get('clv') is None else r['clv'] * 100, [-5, 0, 5], FASCE_CLV), FASCE_CLV),
     'ora': ('Ora del giorno', lambda r: FASCE_ORA[_ms_roma(r).hour // 6], FASCE_ORA),
     'giorno': ('Giorno della settimana', lambda r: GIORNI_SETT[_ms_roma(r).weekday()], GIORNI_SETT),
