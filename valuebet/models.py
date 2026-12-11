@@ -184,7 +184,7 @@ class Comando(models.Model):
     """Un comando dato dal pannello sul sito. Il nodo di casa lo va a prendere (Railway non raggiunge mai casa),
     lo controlla come quelli di Telegram e scrive l'esito. Non preso entro 2 minuti: scade."""
     tipo = models.CharField(max_length=40)
-    valore = models.CharField(max_length=120, blank=True)
+    valore = models.TextField(blank=True)               # una strategia nuova porta titolo e condizione (fino a ~600 caratteri)
     gioco = models.BooleanField(default=False)          # comando di gioco: chiesto con il codice a tempo
     stato = models.CharField(max_length=12, default='attesa')  # attesa, preso, fatto, rifiutato, scaduto
     creato_ms = models.BigIntegerField(db_index=True)
