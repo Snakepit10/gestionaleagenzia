@@ -419,6 +419,19 @@ class Pannello(TestCase):
         v = _j.loads(Comando.objects.order_by('-pk').first().valore)
         self.assertEqual((v['importo'], v['autorizza']), (None, False))
 
+    def test_strategia_senza_storico_con_campi_vuoti_del_pc(self):
+        """11/12/2026: il conto del PC di una strategia senza storico ha campi vuoti: la pagina non deve andare in 500."""
+        from unittest import mock
+        from .models import Strategia
+        from .templatetags import vb
+        Strategia.objects.create(nome='ag-vuota', titolo='Vuota', condizione="s.servizio = 'ascolto'")
+        vuoto = {'ag-vuota': {'giocate': '', 'roi_scudo': '', 'giocate_scudo': '', 'z_scudo': '', 'verdetto': 'in attesa del PC'}}
+        with mock.patch('valuebet.conti.valutazione_pc', return_value=vuoto):
+            r = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-vuota')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((vb.intero(''), vb.num('x'), vb.pct(''), vb.segno(''), vb.pct100(''), vb.num0(None)), ('—',) * 3 + ('', '—', '—'))
+        self.assertEqual(vb.intero(1234.0), '1.234')
+
     def test_ritiro_da_casa_esito_e_scadenza(self):
         from . import comandi as cmd
         from .models import Comando
