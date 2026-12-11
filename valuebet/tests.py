@@ -373,6 +373,52 @@ class Pannello(TestCase):
         self.client.post('/valuebet/strategie/nuova/', {'versione_di': 'non-esiste', 'titolo': 'X y z', 'condizione': 's.sport = 1'})
         self.assertEqual(Comando.objects.count(), 2)
 
+    def test_strategia_nuova_senza_ordini_visibile_con_interruttore_e_importo(self):
+        """11/12/2026: una strategia appena nata si vede anche senza ordini; importo e interruttore dal sito."""
+        import json as _j
+        from .models import Comando, Strategia
+        Strategia.objects.create(nome='ag-ascolto-sopra-3', titolo='Ascolto sopra il 3%', condizione="s.servizio = 'ascolto' AND s.pct_surebet > 3")
+        Strategia.objects.create(nome='ag-solo-lv-nuova', titolo='Solo live nuova', condizione="s.modo = 'LV' AND s.sport = 'TEN'")
+        pm = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto').content.decode()
+        self.assertIn('Ascolto sopra il 3%', pm)
+        self.assertNotIn('Solo live nuova', pm)
+        html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-ascolto-sopra-3').content.decode()
+        self.assertIn('Non autorizzata: solo carta', html)
+        self.assertIn('Nuova strategia', html)
+        # interruttore: autorizza, poi l'esito dal nodo riporta la strategia aggiornata
+        self.client.post('/valuebet/strategie/comando/', {'nome': 'ag-ascolto-sopra-3', 'azione': 'interruttore', 'autorizza': '1'})
+        c = Comando.objects.get()
+        self.assertEqual((c.tipo, c.valore), ('autorizza', 'ag-ascolto-sopra-3'))
+        self.assertIn('in invio', self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-ascolto-sopra-3').content.decode())
+        anon = self.client_class()
+        anon.get('/valuebet/api/comandi/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        riga = {'nome': 'ag-ascolto-sopra-3', 'titolo': 'Ascolto sopra il 3%', 'condizione': "s.servizio = 'ascolto' AND s.pct_surebet > 3",
+                'stato': 'aperta', 'genitore': None, 'proposta_da': 'titolare', 'registrata_ms': 1, 'autorizzata_ms': 5, 'importo_eur': 3}
+        r = anon.post(f'/valuebet/api/comandi/{c.pk}/esito/', data=json.dumps({'ok': True, 'testo': 'Autorizzata', 'strategia': riga}),
+                      content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        self.assertEqual(r.status_code, 200)
+        st = Strategia.objects.get(nome='ag-ascolto-sopra-3')
+        self.assertEqual((st.autorizzata_ms, st.importo_eur), (5, 3))
+        html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-ascolto-sopra-3').content.decode()
+        self.assertIn('Autorizzata: gioca', html)
+        self.assertIn('value="3"', html)
+        # importo: valido e no
+        self.client.post('/valuebet/strategie/comando/', {'nome': 'ag-ascolto-sopra-3', 'azione': 'importo', 'importo': '5'})
+        self.assertEqual(Comando.objects.order_by('-pk').first().valore, 'ag-ascolto-sopra-3|5')
+        self.client.post('/valuebet/strategie/comando/', {'nome': 'ag-ascolto-sopra-3', 'azione': 'importo', 'importo': ''})
+        self.assertEqual(Comando.objects.order_by('-pk').first().valore, 'ag-ascolto-sopra-3|uguale')
+        n = Comando.objects.count()
+        self.client.post('/valuebet/strategie/comando/', {'nome': 'ag-ascolto-sopra-3', 'azione': 'importo', 'importo': '900'})
+        self.client.post('/valuebet/strategie/comando/', {'nome': 'non-esiste', 'azione': 'interruttore', 'autorizza': '1'})
+        self.assertEqual(Comando.objects.count(), n)
+        # creazione con importo e autorizzazione
+        self.client.post('/valuebet/strategie/nuova/', {'q': 'g=pm-s&sport=CAL', 'titolo': 'Calcio', 'importo': '2', 'autorizza': '1'})
+        v = _j.loads(Comando.objects.order_by('-pk').first().valore)
+        self.assertEqual((v['importo'], v['autorizza']), (2, True))
+        self.client.post('/valuebet/strategie/nuova/', {'q': 'g=pm-s&sport=CAL', 'titolo': 'Calcio 2'})
+        v = _j.loads(Comando.objects.order_by('-pk').first().valore)
+        self.assertEqual((v['importo'], v['autorizza']), (None, False))
+
     def test_ritiro_da_casa_esito_e_scadenza(self):
         from . import comandi as cmd
         from .models import Comando

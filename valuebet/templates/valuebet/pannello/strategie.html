@@ -10,14 +10,26 @@
 <div class="card"><h3>Strategie</h3><p class="sub">{{ gruppo_nome }} · vere = giocate sul conto · carta = ordini regolati alla quota chiesta</p>
 {% for x in elenco %}<a class="sl {% if x.scelta %}on{% endif %}" href="{{ x.link }}" style="display:block">
 <span style="display:flex;justify-content:space-between;gap:6px"><span>{{ x.titolo|truncatechars:36 }}</span>
-<span>{% if x.autorizzata %}<span class="pill ok">attiva</span>{% elif x.stato == 'ritirata' %}<span class="pill">ritirata</span>{% endif %}</span></span>
+<span>{% if x.nome in in_corso %}<span class="pill of">in invio</span>{% elif x.autorizzata %}<span class="pill ok">autorizzata</span>{% elif x.stato == 'ritirata' %}<span class="pill">ritirata</span>{% else %}<span class="pill at">in prova</span>{% endif %}{% if x.importo %} <small>{{ x.importo }} €</small>{% endif %}</span></span>
 <small style="display:block;margin-top:3px">vere {{ x.r.chiuse }} · <span class="{{ x.r.unita|segno }}">{{ x.r.unita|num }} u</span> &nbsp;|&nbsp; carta {{ x.carta_n|intero }} · <span class="{{ x.carta_resa|segno }}">{{ x.carta_resa|pct }}</span></small></a>
 {% empty %}<p class="info">Nessuna strategia nel registro.</p>{% endfor %}
-<p style="margin:10px 0 0"><a class="chip" href="{{ link_ritirate }}">{% if anche_ritirate %}Nascondi le ritirate{% else %}Mostra anche le {{ ritirate }} ritirate{% endif %}</a></p></div>
+<p style="margin:10px 0 0"><a class="chip" href="{{ link_ritirate }}">{% if anche_ritirate %}Nascondi le ritirate{% else %}Mostra anche le {{ ritirate }} ritirate{% endif %}</a></p>
+{% include "valuebet/pannello/_nuova_strategia.html" %}</div>
 {% if scelta and info %}<div class="col" style="gap:0">
 <div class="card" style="margin-bottom:14px"><h3>{{ info.titolo }}</h3>
 <p class="sub">{{ info.nome }} · {{ info.stato }} · registrata {{ info.registrata }}{% if info.genitore %} · madre {{ info.genitore }}{% endif %}</p>
-{% if info.condizione %}<p style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:6px 0 0;word-break:break-word">{{ info.condizione }}</p>{% endif %}
+{% if info.stato != 'ritirata' %}<div class="ctl">
+<form method="post" action="{% url 'valuebet:strategia_comando' %}" style="display:flex;align-items:center;gap:8px">{% csrf_token %}
+<input type="hidden" name="nome" value="{{ info.nome }}"><input type="hidden" name="azione" value="interruttore"><input type="hidden" name="indietro" value="{{ request.get_full_path }}">
+<input type="hidden" name="autorizza" value="{% if info.autorizzata %}0{% else %}1{% endif %}">
+<button class="tg {% if info.autorizzata %}on{% endif %} {% if info.nome in in_corso %}wait{% endif %}" type="submit" title="Autorizzazione"
+ onclick="return confirm('{% if info.autorizzata %}Togliere l\'autorizzazione? La strategia smette di giocare.{% else %}Autorizzare la strategia a giocare con denaro vero (se le puntate sono accese)?{% endif %}')"><span></span></button>
+<b>{% if info.nome in in_corso %}in invio a casa…{% elif info.autorizzata %}Autorizzata: gioca{% else %}Non autorizzata: solo carta{% endif %}</b></form>
+<form method="post" action="{% url 'valuebet:strategia_comando' %}" style="display:flex;align-items:center;gap:6px">{% csrf_token %}
+<input type="hidden" name="nome" value="{{ info.nome }}"><input type="hidden" name="azione" value="importo"><input type="hidden" name="indietro" value="{{ request.get_full_path }}">
+<span class="sub">Importo</span><input class="eur" name="importo" inputmode="numeric" pattern="[0-9]*" value="{{ info.importo|default_if_none:'' }}" placeholder="base"><span class="sub">€</span>
+<button class="btn2" type="submit">Salva</button></form></div>{% endif %}
+{% if info.condizione %}<p style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:8px 0 0;word-break:break-word">{{ info.condizione }}</p>{% endif %}
 {% if info.condizione %}<details class="av" style="margin-top:6px"><summary>Modifica (crea una versione nuova)</summary>
 <form method="post" action="{% url 'valuebet:strategia_nuova' %}">{% csrf_token %}
 <input type="hidden" name="versione_di" value="{{ info.nome }}"><input type="hidden" name="indietro" value="{{ request.get_full_path }}">

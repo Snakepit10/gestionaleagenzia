@@ -40,7 +40,8 @@ CATALOGO = {
     'ritmo':            ('Ritmo di un sito', 'Sistema', False, 'ritmo'),
     'macchina_aggiungi': ('Aggiungi un PC', 'Sistema', True, 'macchina'),
     'macchina_revoca':  ('Revoca un PC', 'Sistema', True, 'nome'),
-    'strategia_nuova':  ('Strategia nuova in prova', 'Sistema', False, 'nuova'),
+    'strategia_nuova':  ('Strategia nuova', 'Sistema', False, 'nuova'),
+    'strategia_importo': ('Importo della strategia', 'Sistema', True, 'importo_strategia'),
 }
 GRUPPI = ['Puntate', 'Recinto', 'Servizi', 'Strategie']
 STATI = {'attesa': 'in attesa', 'preso': 'preso da casa', 'fatto': 'fatto', 'rifiutato': 'rifiutato', 'scaduto': 'scaduto'}
@@ -53,6 +54,16 @@ class NonValido(ValueError):
 
 def adesso_ms() -> int:
     return int(time.time() * 1000)
+
+
+def importo_strategia(v) -> int | None:
+    """Importo proprio di una strategia: vuoto = quello delle puntate; altrimenti euro interi da 1 a 100."""
+    v = str(v if v is not None else '').strip().lower().removesuffix('€').strip()
+    if v in ('', 'uguale'):
+        return None
+    if not v.isdigit() or not 1 <= int(v) <= 100:
+        raise NonValido('importo in euro interi da 1 a 100 (vuoto = quello delle puntate)')
+    return int(v)
 
 
 def controlla(tipo: str, valore: str) -> str:
@@ -108,15 +119,24 @@ def controlla(tipo: str, valore: str) -> str:
             d = json.loads(v)
             titolo, condizione = str(d.get('titolo') or '').strip(), str(d.get('condizione') or '').strip()
             versione_di = str(d.get('versione_di') or '').strip()
+            autorizza = d.get('autorizza') is True
         except (ValueError, AttributeError):
             raise NonValido('dati della strategia non validi')
+        importo = importo_strategia(d.get('importo'))
         if not 3 <= len(titolo) <= 120:
             raise NonValido('un titolo da 3 a 120 lettere')
         if not condizione or len(condizione) > 400 or ';' in condizione:
             raise NonValido('condizione vuota, troppo lunga (oltre 400) o con «;»')
         if versione_di and not Strategia.objects.filter(nome=versione_di).exists():
             raise NonValido('strategia da modificare non registrata')
-        return json.dumps({'titolo': titolo, 'condizione': condizione, 'versione_di': versione_di or None}, ensure_ascii=False)
+        return json.dumps({'titolo': titolo, 'condizione': condizione, 'versione_di': versione_di or None,
+                           'importo': importo, 'autorizza': autorizza}, ensure_ascii=False)
+    if regola == 'importo_strategia':
+        nome, _, euro = v.partition('|')
+        if not Strategia.objects.filter(nome=nome).exists():
+            raise NonValido('strategia non registrata')
+        importo = importo_strategia(euro)
+        return f"{nome}|{importo if importo else 'uguale'}"
     if regola in ('macchina', 'nome'):
         nome = v.split('|')[0]
         if not NOME_PC.match(nome):

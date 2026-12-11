@@ -1,0 +1,12 @@
+{# Modulo unico per creare una strategia dai filtri (Backtest e Strategie). Contesto: cond_prova, cond_errore, q_attuale, del_gruppo (facoltativo). #}
+<form class="card" method="post" action="{% url 'valuebet:strategia_nuova' %}" style="margin-top:14px">{% csrf_token %}
+<h3>Nuova strategia</h3><p class="sub">i filtri qui sopra diventano una strategia che conta da adesso</p>
+{% if cond_errore %}<p class="note" style="margin:6px 0">{{ cond_errore }}</p>{% else %}
+<p style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:6px 0 8px;word-break:break-word">{{ cond_prova }}</p>
+<input type="hidden" name="q" value="{{ q_attuale }}"><input type="hidden" name="indietro" value="{{ request.get_full_path }}">
+<label class="f">Titolo<input name="titolo" required minlength="3" maxlength="120" placeholder="es. calcio quota alta" style="width:60%"></label>
+{% if del_gruppo %}<label class="f">Versione nuova di<select name="versione_di"><option value="">— nessuna, è nuova —</option>{% for n, t in del_gruppo %}<option value="{{ n }}">{{ t|default:n }}</option>{% endfor %}</select></label>{% endif %}
+<div class="ctl"><span class="sub">Importo</span><input class="eur" name="importo" inputmode="numeric" pattern="[0-9]*" placeholder="base"><span class="sub">€</span>
+<label class="sw"><input type="checkbox" name="autorizza" value="1"><i></i>Autorizzata (gioca)</label></div>
+<p class="sub" style="margin:6px 0 0">Importo vuoto (base) = quello delle puntate. Spenta = solo misura sulla carta.</p>
+<div style="margin-top:10px"><button class="btn" type="submit" onclick="return confirm(this.form.autorizza.checked ? 'Creare la strategia e AUTORIZZARLA a giocare con denaro vero?' : 'Creare la strategia in prova (non gioca)?')">Crea strategia</button></div>{% endif %}</form>

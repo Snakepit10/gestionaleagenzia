@@ -12,14 +12,7 @@
 {% include "valuebet/pannello/_filtri_segnale.html" %}
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Calcola</button>
 <a class="btn2" href="{{ link_pulito }}">Togli filtri</a></div></form>
-<form class="card" method="post" action="{% url 'valuebet:strategia_nuova' %}" style="margin-top:14px">{% csrf_token %}
-<h3>Metti in prova</h3><p class="sub">i filtri qui sopra diventano una strategia che conta da adesso; non gioca finché non la autorizzi tu</p>
-{% if cond_errore %}<p class="note" style="margin:6px 0">{{ cond_errore }}</p>{% else %}
-<p style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:6px 0 8px;word-break:break-word">{{ cond_prova }}</p>
-<input type="hidden" name="q" value="{{ q_attuale }}"><input type="hidden" name="indietro" value="{{ request.get_full_path }}">
-<label class="f">Titolo<input name="titolo" required minlength="3" maxlength="120" placeholder="es. calcio quota alta" style="width:60%"></label>
-<label class="f">Versione nuova di<select name="versione_di"><option value="">— nessuna, è nuova —</option>{% for n, t in del_gruppo %}<option value="{{ n }}">{{ t|default:n }}</option>{% endfor %}</select></label>
-<div style="margin-top:10px"><button class="btn" type="submit" onclick="return confirm('Mettere in prova questa strategia?')">Metti in prova</button></div>{% endif %}</form>
+{% include "valuebet/pannello/_nuova_strategia.html" %}
 </div>
 <div class="col">
 <div class="kpi k5">

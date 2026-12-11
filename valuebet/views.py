@@ -109,6 +109,13 @@ def comando_esito(request, pk: int):
         ok = cmd.esito(pk, bool(d['ok']), str(d.get('testo', '')))
     except (ValueError, KeyError, TypeError):
         return JsonResponse({'errore': 'pacchetto illeggibile'}, status=400)
+    if ok and isinstance(d.get('strategia'), dict):
+        # la strategia toccata dal comando torna subito con l'esito (11/12/2026): il sito la mostra senza aspettare
+        # l'invio del magazzino
+        try:
+            magazzino.scrivi('strategia', [d['strategia']])
+        except (ValueError, TypeError):
+            pass
     return JsonResponse({'ok': ok}, status=200 if ok else 409)
 
 

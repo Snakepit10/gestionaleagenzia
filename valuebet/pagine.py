@@ -254,7 +254,12 @@ def strategie(request):
         'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito, 'opz': _opzioni(f, conti.scelte_carta(g)), 'attivi': _attivi(request, f),
         'filtrato': conti.filtrato(f), 'ripetuti': ripetuti, 'link_rip': _link(request, rip=None if ripetuti else '1'),
         'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 's', 'tutte', 'vista', 'rip')],
+        'q_attuale': request.GET.urlencode(),
+        # comandi sulle strategie mandati e non ancora eseguiti dal nodo: l'interruttore lo dice
+        'in_corso': {c.valore.split('|')[0] for c in Comando.objects.filter(
+            tipo__in=['autorizza', 'togli', 'strategia_importo'], stato__in=['attesa', 'preso'])},
     }
+    ctx['cond_prova'], ctx['cond_errore'] = conti.condizione_da_filtri(g, f)
     if scelta:
         alias = conti.alias_strategie(x['strategia'] for x in righe)
         mie = [x for x in righe if alias.get(x['strategia'], x['strategia']) == scelta]
@@ -345,14 +350,45 @@ def strategia_nuova(request):
         messages.error(request, f'Non mandata: {errore}.')
         return redirect(indietro)
     import json as _json
+    autorizza = request.POST.get('autorizza') == '1'
     try:
-        c = cmd.crea('strategia_nuova', _json.dumps({'titolo': titolo, 'condizione': condizione, 'versione_di': versione_di}),
+        c = cmd.crea('strategia_nuova', _json.dumps({'titolo': titolo, 'condizione': condizione, 'versione_di': versione_di,
+                                                     'importo': request.POST.get('importo', ''), 'autorizza': autorizza}),
                      request.user.get_username(), _indirizzo(request))
     except cmd.NonValido as e:
         messages.error(request, f'Non mandata: {e}.')
         return redirect(indietro)
-    messages.success(request, f'«{titolo}» mandata a casa (n. {c.pk}): il nodo la registra in prova entro 2 minuti; '
-                              'l\'esito è in Comandi. Non è autorizzata: per giocarla la autorizzi tu.')
+    messages.success(request, f'«{titolo}» mandata a casa (n. {c.pk}): compare tra le strategie appena il nodo la registra '
+                              '(pochi secondi). ' + ('La autorizza subito: si gioca se le puntate sono accese.' if autorizza
+                                                     else 'Non è autorizzata: per giocarla accendi l\'interruttore.'))
+    return redirect(indietro)
+
+
+@protetta
+@require_http_methods(['POST'])
+def strategia_comando(request):
+    """Interruttore dell'autorizzazione e importo di una strategia, dalla pagina Strategie (11/12/2026, il titolare:
+    "fammi inserire importo, metti toggle per autorizzazione"). Un comando al nodo, come dai Comandi."""
+    nome = request.POST.get('nome', '').strip()
+    azione = request.POST.get('azione', '')
+    indietro = request.POST.get('indietro') or '/valuebet/strategie/'
+    if not indietro.startswith('/valuebet/'):
+        indietro = '/valuebet/strategie/'
+    try:
+        if azione == 'interruttore':
+            tipo = 'autorizza' if request.POST.get('autorizza') == '1' else 'togli'
+            c = cmd.crea(tipo, nome, request.user.get_username(), _indirizzo(request))
+            cosa = 'Autorizzazione' if tipo == 'autorizza' else 'Revoca'
+            messages.success(request, f'{cosa} mandata a casa (n. {c.pk}): l\'interruttore si aggiorna appena il nodo la '
+                                      'esegue (pochi secondi).')
+        elif azione == 'importo':
+            c = cmd.crea('strategia_importo', f"{nome}|{request.POST.get('importo', '')}", request.user.get_username(),
+                         _indirizzo(request))
+            messages.success(request, f'Importo mandato a casa (n. {c.pk}).')
+        else:
+            raise cmd.NonValido('azione sconosciuta')
+    except cmd.NonValido as e:
+        messages.error(request, f'Non mandato: {e}.')
     return redirect(indietro)
 
 

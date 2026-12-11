@@ -714,6 +714,11 @@ def nel_gruppo(g: str, alias: dict | None = None) -> set:
     vere = Giocata.objects.filter(modo=modo, tipo=tipo).values_list('strategia', flat=True).distinct()
     alias = alias if alias is not None else alias_strategie(vere)
     con |= {alias.get(x, x) for x in vere if x}
+    # una strategia appena nata non ha ancora ordini da nessuna parte (11/12/2026, il titolare: "l'ultima strategia che
+    # hai creato non è visibile"): si mostra in ogni gruppo con la sua modalità, finché i suoi ordini non la collocano
+    con_ordini = set(StrategiaOrdine.objects.values_list('strategia', flat=True).distinct())
+    con |= set(Strategia.objects.exclude(nome__in=con_ordini | {alias.get(x, x) for x in vere if x})
+               .exclude(stato='ritirata').values_list('nome', flat=True))
     fuori = set()
     for nome, cond in Strategia.objects.filter(nome__in=con).values_list('nome', 'condizione'):
         modi = set(re.findall(r"s\.modo\s*=\s*'(LV|PM)'", cond or ''))
@@ -745,6 +750,7 @@ def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False
         u = sum(o[4] / (o[5] or 1) for o in regolati)
         v = pc.get(st.nome) or {}
         fuori.append({'nome': st.nome, 'titolo': st.titolo or st.nome, 'stato': st.stato, 'autorizzata': bool(st.autorizzata_ms),
+                      'importo': st.importo_eur,
                       'condizione': st.condizione, 'genitore': st.genitore, 'registrata': quando(st.registrata_ms),
                       'r': riepilogo(vere.get(st.nome, [])), 'ordini': len(oo), 'veri': sum(o[2] == 'reale' for o in oo),
                       'carta_n': len(regolati), 'carta_u': u, 'carta_resa': (u / len(regolati) * 100) if regolati else None,

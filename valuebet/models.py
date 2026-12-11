@@ -60,6 +60,7 @@ class Strategia(models.Model):
     proposta_da = models.CharField(max_length=60, blank=True)
     registrata_ms = models.BigIntegerField(null=True)
     autorizzata_ms = models.BigIntegerField(null=True)
+    importo_eur = models.IntegerField(null=True)      # importo proprio della strategia; vuoto = quello delle puntate
 
     def __str__(self):
         return self.nome
