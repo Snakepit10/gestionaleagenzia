@@ -212,6 +212,17 @@ def aggiorna_sistema(dati: dict) -> dict:
     """Stato che manda il nodo: macchine (battito, lavoro), ritmi dichiarati dai moduli, saldi letti."""
     from .models import Saldo
     n = {'macchine': 0, 'ritmi': 0, 'saldi': 0}
+    if isinstance(dati.get('giro'), dict):
+        # il giro dei campionati di Pinnacle, dal bot del PC ogni 20 s: pallino in cima a ogni pagina (11/12/2026)
+        import gzip
+        from .models import Istantanea
+        tieni = ('acceso', 'in_corso', 'fase', 'fatte', 'totale', 'da_s', 'ultimo_s', 'media_s', 'giri', 'finito_ms',
+                 'saltate', 'per_sport', 'dove', 'stato', 'adesso_ms')
+        giro = {k: dati['giro'][k] for k in tieni if k in dati['giro']}
+        corpo = gzip.compress(json.dumps(giro).encode())
+        Istantanea.objects.update_or_create(nome='giro', defaults={'tipo': 'json', 'dati': corpo, 'byte': len(corpo),
+                                                                   'creata_ms': adesso_ms()})
+        n['giro'] = 1
     for x in dati.get('macchine') or []:
         nome = str(x.get('nome', ''))
         if not NOME_PC.match(nome):

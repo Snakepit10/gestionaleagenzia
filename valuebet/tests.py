@@ -483,3 +483,21 @@ class Pannello(TestCase):
         self.assertEqual((c.valore, c.gioco), ('pinnacle=12', False))
         self.assertEqual(Ritmo.objects.get().al_minuto, 6)                 # cambia solo quando lo dice il nodo
         self.assertIn('goldbet-1', self.client.get('/valuebet/?p=tutto').content.decode())
+
+    def test_giro_di_pinnacle_in_cima_alle_pagine(self):
+        anon = self.client_class()
+        giro = {'acceso': True, 'in_corso': True, 'fase': 'campionati', 'fatte': 40, 'totale': 91, 'da_s': 52,
+                'ultimo_s': 118, 'media_s': 121, 'giri': 17, 'dove': 'pc', 'password': 'non deve restare'}
+        r = anon.post('/valuebet/api/sistema/', data=json.dumps({'giro': giro}), content_type='application/json',
+                      HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        self.assertEqual(r.json()['giro'], 1)
+        html = self.client.get('/valuebet/strategie/').content.decode()
+        self.assertIn('dot verde', html)
+        self.assertIn('40/91 campionati da 52 s', html)
+        self.assertIn('ultimo giro 1:58', html)
+        from .models import Istantanea
+        self.assertNotIn(b'password', __import__('gzip').decompress(bytes(Istantanea.objects.get(nome='giro').dati)))
+        Istantanea.objects.filter(nome='giro').update(creata_ms=1)            # il PC tace: pallino grigio
+        self.assertIn('dot grigio', self.client.get('/valuebet/strategie/').content.decode())
+        r = anon.post('/valuebet/api/sistema/', data=json.dumps({'giro': giro}), content_type='application/json')
+        self.assertEqual(r.status_code, 401)

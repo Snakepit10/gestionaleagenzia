@@ -98,7 +98,41 @@ def _base(request, sezione: str, g: str, p: conti.Periodo, periodi=True, carta=N
         'periodo': p,
         'periodi': [(k, n, _link(request, p=k, da=None, a=None), p.chiave == k) for k, n in conti.PERIODI.items()] if periodi else [],
         'carta': carta,
+        'giro': giro_pinnacle(),
     }
+
+
+def _durata(s) -> str:
+    if s is None:
+        return '—'
+    s = int(s)
+    return f'{s // 60}:{s % 60:02d}' if s >= 60 else f'{s} s'
+
+
+def giro_pinnacle() -> dict | None:
+    """Il giro dei campionati di Pinnacle (bot del PC, ogni 20 s): pallino verde se è in corso, l'ultimo giro e la media.
+    Senza notizie da più di 90 s il pallino è grigio («nessuna notizia»), qualunque cosa dicesse l'ultimo stato."""
+    i = Istantanea.objects.filter(nome='giro').first()
+    if i is None:
+        return None
+    try:
+        g = json.loads(gzip.decompress(bytes(i.dati)))
+    except (OSError, ValueError):
+        return None
+    eta = (cmd.adesso_ms() - i.creata_ms) / 1000
+    if eta > 90:
+        colore, testo = 'grigio', f'nessuna notizia dal PC da {_durata(eta)}'
+    elif not g.get('acceso'):
+        colore, testo = 'rosso', 'spento'
+    elif not g.get('in_corso'):
+        colore, testo = 'giallo', 'fermo'
+    elif g.get('fase') == 'campionati':
+        colore, testo = 'verde', f"in corso · {g.get('fatte', 0)}/{g.get('totale', 0)} campionati da {_durata(g.get('da_s'))}"
+    else:
+        colore, testo = 'verde', 'in corso · elenchi dei campionati'
+    return {'colore': colore, 'testo': testo, 'ultimo': _durata(g.get('ultimo_s')), 'media': _durata(g.get('media_s')),
+            'giri': g.get('giri') or 0, 'finito': conti.quando(g.get('finito_ms')) if g.get('finito_ms') else '',
+            'dove': 'sugli operai' if g.get('dove') == 'operai' else 'sul PC'}
 
 
 def _filtri(request) -> dict:

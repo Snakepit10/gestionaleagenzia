@@ -70,6 +70,11 @@ label.f{display:flex;justify-content:space-between;align-items:center;gap:10px;p
 .sw input:checked+i{background:#2e9e5b}.sw input:checked+i:after{left:23px}
 .eur{width:96px;background:#222;color:#efefef;border:1px solid #3a3a3a;border-radius:7px;padding:6px 8px;font-size:13px}
 .ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.giro{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#c8c8c8;background:#1a1a1a;border:1px solid #262626;border-radius:10px;padding:7px 12px;margin-bottom:12px}
+.giro small{color:#878787}.giro .dot{margin-right:0}
+.giro .verde{background:#4cd07d;box-shadow:0 0 0 3px #123522;animation:pulsa 1.6s ease-in-out infinite}
+.giro .giallo{background:#e0b84a}.giro .rosso{background:#ff7b7b}.giro .grigio{background:#6a6a6a}
+@keyframes pulsa{50%{opacity:.45}}
 @media (max-width:820px){
  .app{grid-template-columns:minmax(0,1fr)}.side{display:none}.main{padding:14px 12px 90px;overflow-x:hidden}
  .seg{flex-wrap:nowrap;overflow-x:auto;max-width:100%}.bar>*{max-width:100%}.info{white-space:normal}
@@ -86,6 +91,7 @@ label.f{display:flex;justify-content:space-between;align-items:center;gap:10px;p
 {% for k, n, url in sezioni %}<a href="{{ url }}" class="{% if k == sezione %}on{% endif %}">{{ n }}</a>{% endfor %}
 <div class="foot">dati dal magazzino<br><a href="/valuebet/casa/">pannello di casa</a> · <a href="/">gestionale</a><br>
 <form method="post" action="/valuebet/esci/">{% csrf_token %}<button type="submit">esci</button></form></div></nav>
-<main class="main">{% if messages %}{% for m in messages %}<p class="msg {{ m.tags }}">{{ m }}</p>{% endfor %}{% endif %}{% block corpo %}{% endblock %}</main></div>
+<main class="main">{% if giro %}<div class="giro" role="status"><i class="dot {{ giro.colore }}"></i><b>Giro Pinnacle</b> {{ giro.testo }}
+<small>· ultimo giro {{ giro.ultimo }}{% if giro.finito %} ({{ giro.finito }}){% endif %} · media {{ giro.media }} · {{ giro.giri }} giri · {{ giro.dove }}</small></div>{% endif %}{% if messages %}{% for m in messages %}<p class="msg {{ m.tags }}">{{ m }}</p>{% endfor %}{% endif %}{% block corpo %}{% endblock %}</main></div>
 <nav class="nav">{% for k, n, url in sezioni %}<a href="{{ url }}" class="{% if k == sezione %}on{% endif %}">{{ n }}</a>{% endfor %}</nav>
 </body></html>
