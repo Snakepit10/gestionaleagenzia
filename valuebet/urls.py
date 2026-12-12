@@ -14,6 +14,7 @@ urlpatterns = [
     path('strategie/comando/', pagine.strategia_comando, name='strategia_comando'),
     path('comandi/', pagine.comandi, name='comandi'),
     path('sistema/', pagine.sistema, name='sistema'),
+    path('mappatura/', pagine.mappatura, name='mappatura'),
     path('casa/', views.home, name='casa'),
     path('codice/', views.codice, name='codice'),
     path('esci/', views.esci, name='esci'),
@@ -24,4 +25,5 @@ urlpatterns = [
     path('api/comandi/', views.comandi_da_prendere, name='comandi_da_prendere'),
     path('api/comandi/<int:pk>/esito/', views.comando_esito, name='comando_esito'),
     path('api/sistema/', views.sistema_dal_nodo, name='sistema_dal_nodo'),
+    path('api/mappatura/', views.mappatura_casa, name='mappatura_casa'),
 ]

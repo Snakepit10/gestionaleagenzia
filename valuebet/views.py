@@ -23,6 +23,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import comandi as cmd
 from . import magazzino, totp
+from . import mappatura as mappa
 from .models import Accesso, Istantanea, SecondoFattore
 
 NOMI = {'pagina', 'stato', 'partite', 'rapporti', 'analisi_stato', 'analisi_schede'}
@@ -131,6 +132,27 @@ def sistema_dal_nodo(request):
         n = cmd.aggiorna_sistema(json.loads(request.body))
     except (ValueError, TypeError, AttributeError):
         return JsonResponse({'errore': 'pacchetto illeggibile'}, status=400)
+    return JsonResponse({'ok': True} | n)
+
+
+@csrf_exempt
+def mappatura_casa(request):
+    """Mappatura Pinnacle → Goldbet (12/12/2026): POST = proposte dal PC di casa, GET = scelte del titolare per casa."""
+    if not _chiave_giusta(request):
+        return JsonResponse({'errore': 'non autorizzato'}, status=401)
+    if request.method == 'GET':
+        return JsonResponse(mappa.per_casa())
+    if request.method != 'POST':
+        return JsonResponse({'errore': 'metodo non ammesso'}, status=405)
+    if int(request.META.get('CONTENT_LENGTH') or 0) > MASSIMO_ARRIVO:
+        return JsonResponse({'errore': 'troppo grande'}, status=413)
+    try:
+        corpo = _aperto(request) if request.META.get('HTTP_CONTENT_ENCODING') == 'gzip' else request.body
+        n = mappa.ricevi(json.loads(corpo)['voci'])
+    except OverflowError:
+        return JsonResponse({'errore': 'troppo grande'}, status=413)
+    except (zlib.error, ValueError, KeyError, TypeError) as e:
+        return JsonResponse({'errore': f'pacchetto illeggibile: {str(e)[:200]}'}, status=400)
     return JsonResponse({'ok': True} | n)
 
 

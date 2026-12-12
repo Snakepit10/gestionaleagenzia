@@ -501,3 +501,63 @@ class Pannello(TestCase):
         self.assertIn('dot grigio', self.client.get('/valuebet/strategie/').content.decode())
         r = anon.post('/valuebet/api/sistema/', data=json.dumps({'giro': giro}), content_type='application/json')
         self.assertEqual(r.status_code, 401)
+
+
+@override_settings(VALUEBET_CHIAVE=CHIAVE, VALUEBET_UTENTI=[])
+class Mappatura(TestCase):
+    """Mappatura Pinnacle → Goldbet (12/12/2026): proposte da casa, scelte del titolare, ritorno a casa."""
+
+    def setUp(self):
+        User.objects.create_superuser('capo', 'c@example.com', 'pw-lunga-123')
+        self.client.login(username='capo', password='pw-lunga-123')
+
+    def manda(self, voci, chiave=CHIAVE):
+        return self.client.post('/valuebet/api/mappatura/', json.dumps({'voci': voci}), content_type='application/json',
+                                HTTP_AUTHORIZATION=f'Bearer {chiave}')
+
+    def casa(self):
+        return self.client.get('/valuebet/api/mappatura/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()
+
+    def test_proposte_scelte_e_ritorno_a_casa(self):
+        from django.test import Client
+        from .models import Mappatura as M
+        self.assertEqual(self.manda([], chiave='x' * 40).status_code, 401)
+        self.assertEqual(Client().get('/valuebet/api/mappatura/').status_code, 401)
+        voci = [{'tipo': 'lega', 'sport': 'Football', 'pinnacle': 'Italy - Serie A', 'paese': 'Italia', 'proposta': 'Serie A',
+                 'origine': 'automatica', 'fiducia': 1.0},
+                {'tipo': 'lega', 'sport': 'Football', 'pinnacle': 'Italy - Primavera 3 U19', 'paese': 'Italia',
+                 'proposta': 'Campionato Primavera 3', 'origine': 'suggerita', 'fiducia': 0.5,
+                 'candidati': ['Campionato Primavera 3', 'Campionato Primavera 1']},
+                {'tipo': 'lega', 'sport': 'Football', 'pinnacle': 'Scotland - Highland League', 'paese': 'Scozia', 'proposta': '',
+                 'origine': 'nessuna', 'candidati': ['Premiership', 'Championship']},
+                {'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Inter', 'proposta': 'Inter Milano', 'origine': 'imparata'},
+                {'tipo': 'boh', 'sport': 'Football', 'pinnacle': 'x'}]
+        self.assertEqual(self.manda(voci).json(), {'ok': True, 'nuove': 4, 'aggiornate': 0})
+        self.assertEqual(self.casa()['leghe'], [])                     # niente di scelto: casa non riceve niente
+        pagina = self.client.get('/valuebet/mappatura/')
+        self.assertContains(pagina, 'Primavera 3 U19')
+        self.assertContains(pagina, 'Highland League')
+        self.assertNotContains(pagina, 'Italy - Serie A')               # automatica sicura: non è da decidere
+        self.assertContains(self.client.get('/valuebet/mappatura/?f=tutte'), 'Italy - Serie A')
+        prim = M.objects.get(pinnacle='Italy - Primavera 3 U19')
+        scoz = M.objects.get(pinnacle='Scotland - Highland League')
+        serie_a = M.objects.get(pinnacle='Italy - Serie A')
+        self.client.post('/valuebet/mappatura/', {'id': prim.pk, 'azione': 'conferma'})
+        self.client.post('/valuebet/mappatura/', {'id': scoz.pk, 'azione': 'manuale', 'goldbet': 'Scozia · Highland League'})
+        self.client.post('/valuebet/mappatura/', {'id': serie_a.pk, 'azione': 'rifiuta'})
+        self.client.post('/valuebet/mappatura/', {'azione': 'aggiungi', 'tipo': 'squadra', 'sport': 'Football',
+                                                  'pinnacle': 'Cavese U19', 'goldbet': 'Cavese U19'})
+        c = self.casa()
+        self.assertEqual(c['leghe'], [
+            {'sport': 'Football', 'pinnacle': 'Italy - Serie A', 'goldbet': 'Serie A', 'stato': 'rifiutata'},
+            {'sport': 'Football', 'pinnacle': 'Italy - Primavera 3 U19', 'goldbet': 'Campionato Primavera 3', 'stato': 'confermata', 'paese': 'Italia'},
+            {'sport': 'Football', 'pinnacle': 'Scotland - Highland League', 'goldbet': 'Highland League', 'stato': 'manuale', 'paese': 'Scozia'}])
+        self.assertEqual(c['squadre'], [{'sport': 'Football', 'pinnacle': 'Cavese U19', 'goldbet': 'Cavese U19', 'stato': 'manuale'}])
+        # una nuova proposta da casa non tocca le scelte del titolare
+        self.manda([{**voci[1], 'proposta': 'Campionato Primavera 1', 'fiducia': 0.4}])
+        prim.refresh_from_db()
+        self.assertEqual((prim.scelta, prim.proposta, prim.utente), ('Campionato Primavera 3', 'Campionato Primavera 1', 'capo'))
+        # riapri: torna all'automatico
+        self.client.post('/valuebet/mappatura/', {'id': serie_a.pk, 'azione': 'riapri'})
+        self.assertNotIn('Italy - Serie A', [x['pinnacle'] for x in self.casa()['leghe']])
+        self.assertContains(self.client.get('/valuebet/mappatura/?t=squadre&f=tutte'), 'Inter Milano')

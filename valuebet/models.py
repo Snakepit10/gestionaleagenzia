@@ -241,3 +241,30 @@ class Saldo(models.Model):
 
     class Meta:
         unique_together = [('punto', 'letto_ms')]
+
+
+# ---------------------------------------------------------------- mappatura Pinnacle → Goldbet (12/12/2026)
+
+class Mappatura(models.Model):
+    """Un campionato o una squadra di Pinnacle e il suo nome su Goldbet. La proposta la manda il PC di casa (associazione
+    automatica o suggerimento); la scelta è del titolare (conferma, rifiuto, nome scritto a mano) e torna a casa."""
+    tipo = models.CharField(max_length=10)                  # lega, squadra
+    sport = models.CharField(max_length=30)                 # come lo scrive Pinnacle: Football, Basketball, Tennis, ...
+    pinnacle = models.CharField(max_length=200)
+    paese = models.CharField(max_length=80, blank=True)     # paese del torneo su Goldbet (solo leghe)
+    proposta = models.CharField(max_length=200, blank=True)  # nome Goldbet proposto da casa
+    origine = models.CharField(max_length=20, blank=True)   # automatica, alias, imparata, suggerita, nessuna
+    fiducia = models.FloatField(null=True)                  # 0-1: quanto la proposta somiglia
+    candidati = models.JSONField(default=list, blank=True)  # altri nomi Goldbet possibili (per scegliere a mano)
+    nota = models.CharField(max_length=300, blank=True)
+    scelta = models.CharField(max_length=200, blank=True)   # nome Goldbet scelto dal titolare
+    scelta_paese = models.CharField(max_length=80, blank=True)
+    come = models.CharField(max_length=12, blank=True)      # confermata, manuale (con scelta)
+    rifiutate = models.JSONField(default=list, blank=True)  # nomi Goldbet rifiutati dal titolare
+    visto_ms = models.BigIntegerField(default=0)
+    deciso_ms = models.BigIntegerField(null=True)
+    utente = models.CharField(max_length=150, blank=True)
+
+    class Meta:
+        ordering = ['tipo', 'sport', 'pinnacle']
+        constraints = [models.UniqueConstraint(fields=['tipo', 'sport', 'pinnacle'], name='vb_mappatura_unica')]

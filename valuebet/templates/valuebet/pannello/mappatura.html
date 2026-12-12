@@ -1,0 +1,54 @@
+{% extends "valuebet/pannello/base.html" %}
+{% block titolo %}Mappatura{% endblock %}
+{% block corpo %}<div class="bar"><h1>Mappatura Pinnacle → Goldbet</h1><span class="info">la proposta arriva dal PC di casa · tu confermi, rifiuti o scrivi il nome · casa la riceve entro un minuto e vale più dell'associazione automatica</span></div>
+<div class="bar chips">{% for k, n, url in schede %}<a class="chip {% if tipo == k %}on{% endif %}" href="{{ url }}">{{ n }}</a>{% endfor %}</div>
+<div class="bar chips">{% for s, n, url, on, dd in sport_link %}<a class="chip {% if on %}on{% endif %}" href="{{ url }}">{{ n }}{% if dd %} · <b>{{ dd }}</b>{% endif %}</a>{% endfor %}</div>
+<div class="bar chips">{% for k, n, url, on, c in filtri %}<a class="chip {% if on %}on{% endif %}" href="{{ url }}">{{ n }} {{ c }}</a>{% endfor %}
+<form method="get" style="display:flex;gap:6px;margin-left:auto">{% for k, v in request.GET.items %}{% if k != 'q' and k != 'pag' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+<input name="q" value="{{ cerca }}" placeholder="cerca un nome" style="width:170px"><button class="btn2" type="submit">cerca</button></form></div>
+
+<div class="card" style="margin-bottom:14px"><h3>{% if tipo == 'lega' %}Campionati{% else %}Squadre{% endif %} · {{ totale }}</h3>
+<p class="sub">{% if tipo == 'lega' %}Il nome del torneo come lo scrive Goldbet; se è di un altro paese scrivi «Paese · Torneo» (es. «Internazionali di club · UEFA Europa League»).{% else %}Il nome della squadra come lo scrive Goldbet nella partita.{% endif %}
+ Le voci «in dubbio» e «aperte» hanno la mia indicazione: ✓ la confermi, ✗ la rifiuti (al giro dopo ti propongo un'altra), oppure scrivi il nome giusto.</p>
+<div class="tab"><table class="mappa">
+<tr><th class="l">Pinnacle</th><th class="l">Stato</th><th class="l">Goldbet</th><th class="l">Decidi</th></tr>
+{% for x in righe %}{% with m=x.m %}<tr{% if x.da_decidere %} class="dd"{% endif %}>
+<td class="l w"><b>{{ m.pinnacle }}</b><br><small>{{ x.sport_nome }}{% if m.paese %} · {{ m.paese }}{% endif %}</small></td>
+<td class="l"><span class="pill {% if x.stato == 'confermata' or x.stato == 'manuale' %}ok{% elif x.stato == 'associata' %}at{% elif x.stato == 'rifiutata' %}ko{% else %}of{% endif %}">{{ x.stato_nome }}</span>
+{% if m.fiducia is not None and not m.scelta %}<br><small>somiglianza {% widthratio m.fiducia 1 100 %}%</small>{% endif %}</td>
+<td class="l w">{% if m.scelta %}<b>{{ m.scelta }}</b>{% if m.scelta_paese and tipo == 'lega' %}<br><small>{{ m.scelta_paese }}</small>{% endif %}<br><small>{{ m.utente }}</small>
+{% elif m.proposta and m.proposta not in m.rifiutate %}{% if x.stato == 'associata' %}{{ m.proposta }}{% else %}<span class="prop">secondo me: <b>{{ m.proposta }}</b></span>{% endif %}
+{% else %}<small>nessuna proposta</small>{% endif %}
+{% if m.nota %}<br><small>{{ m.nota }}</small>{% endif %}
+{% if m.rifiutate %}<br><small class="neg">rifiutate: {{ m.rifiutate|join:", "|truncatechars:90 }}</small>{% endif %}</td>
+<td class="l"><div class="dec">
+{% if not m.scelta and m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="conferma"><button class="btn ok" type="submit" title="conferma «{{ m.proposta }}»">✓</button></form>{% endif %}
+{% if m.scelta or m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="rifiuta"><button class="btn ro" type="submit" title="rifiuta «{% firstof m.scelta m.proposta %}»">✗</button></form>{% endif %}
+<form method="post" class="man">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="manuale">
+<input name="goldbet" list="c{{ m.pk }}" placeholder="nome su Goldbet" required><datalist id="c{{ m.pk }}">{% for c in x.candidati %}<option value="{{ c }}">{% endfor %}</datalist><button class="btn2" type="submit">salva</button></form>
+{% if m.scelta or m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="riapri"><button class="btn2" type="submit" title="togli le mie scelte e torna all'automatico">↺</button></form>{% endif %}
+</div></td></tr>{% endwith %}
+{% empty %}<tr><td class="l" colspan="4">{% if cerca or filtro != 'tutte' %}Nessuna voce con questi filtri.{% else %}Il PC di casa non ha ancora mandato le proposte.{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% if pag_prima or pag_dopo %}<p style="display:flex;gap:8px;margin:10px 0 0">{% if pag_prima %}<a class="btn2" href="{{ pag_prima }}">← indietro</a>{% endif %}<span class="info">pagina {{ pagina }} di {{ pagine }}</span>{% if pag_dopo %}<a class="btn2" href="{{ pag_dopo }}">avanti →</a>{% endif %}</p>{% endif %}
+</div>
+
+<form class="card" method="post">{% csrf_token %}<input type="hidden" name="azione" value="aggiungi"><h3>Aggiungi un'associazione a mano</h3>
+<p class="sub">per un nome che casa non ha ancora mandato: scrivilo esattamente come su Pinnacle e come su Goldbet</p>
+<div class="man" style="flex-wrap:wrap"><select name="tipo"><option value="lega"{% if tipo == 'lega' %} selected{% endif %}>campionato</option><option value="squadra"{% if tipo == 'squadra' %} selected{% endif %}>squadra</option></select>
+<select name="sport">{% for s, n in sport_nomi %}<option value="{{ s }}"{% if s == sport_scelto %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+<input name="pinnacle" placeholder="nome su Pinnacle (es. Italy - Primavera 3 U19)" required style="min-width:240px">
+<input name="goldbet" placeholder="nome su Goldbet" required style="min-width:200px">
+<button class="btn" type="submit">Aggiungi</button></div></form>
+<style>
+.mappa td{vertical-align:top}.mappa small{color:#9c9c9c}.mappa tr.dd td:first-child{border-left:3px solid #d9822b}
+.mappa .prop b{color:#ffd7a8}.dec{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.dec form{margin:0}
+.man{display:flex;gap:6px;align-items:center}.man input{width:180px}.btn.ok{background:#2e8b57}.btn.ok,.dec .btn.ro{padding:6px 11px}
+.neg{color:#ff9b8f!important}
+@media (max-width:700px){
+ .mappa tr:first-child{display:none}.mappa,.mappa tbody,.mappa tr,.mappa td{display:block;width:auto}
+ .mappa tr{border-bottom:1px solid #2c2c2c;padding:8px 0}.mappa td{border:0!important;padding:3px 8px;text-align:left}
+ .mappa tr.dd{border-left:3px solid #d9822b}.mappa tr.dd td:first-child{border-left:0!important}
+ .man{flex:1}.man input{flex:1;width:auto;min-width:0}.dec{width:100%}}
+</style>
+{% endblock %}

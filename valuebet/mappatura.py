@@ -1,0 +1,166 @@
+"""Mappatura dei campionati e delle squadre tra Pinnacle e Goldbet (12/12/2026, il titolare: «crea una pagina sul
+gestionale dove ci sono la mappatura di tutti i campionati divisi per sport e poi la mappatura delle squadre. Quelli
+che rimangono aperti o in dubbio, mi dai un'indicazione... io te la confermo oppure te la rifiuto»).
+
+- Il PC di casa manda le proposte (POST /valuebet/api/mappatura/ con la chiave): campionati e squadre di Pinnacle con
+  l'associazione automatica o, se manca o è debole, un suggerimento e i nomi Goldbet possibili.
+- Il titolare conferma, rifiuta o scrive il nome a mano nella pagina /valuebet/mappatura/. Le scelte non giocano
+  e non toccano soldi: non chiedono il codice a tempo, ma restano con utente e ora.
+- Casa scarica le scelte (GET /valuebet/api/mappatura/ con la chiave) in dati/mappatura.json, che l'abbinamento
+  (vb/fonti/pinnacle_goldbet.py) legge prima delle associazioni automatiche.
+"""
+from __future__ import annotations
+
+import time
+
+from .models import Mappatura
+
+TIPI = ('lega', 'squadra')
+SPORT_NOMI = {'Football': 'Calcio', 'Basketball': 'Basket', 'Tennis': 'Tennis', 'Volleyball/Handball': 'Pallavolo e pallamano',
+              'Hockey': 'Hockey'}
+STATI = {'da_decidere': 'da decidere', 'aperta': 'aperta', 'dubbia': 'in dubbio', 'associata': 'associata in automatico',
+         'confermata': 'confermata', 'manuale': 'scritta a mano', 'rifiutata': 'rifiutata'}
+FIDUCIA_SICURA = 0.8
+MASSIMO_VOCI = 5000
+SEPARATORE = ' · '                 # «Paese · Torneo» quando il titolare scrive anche il paese
+
+
+class NonValida(ValueError):
+    pass
+
+
+def adesso_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _testo(v, n: int) -> str:
+    return ' '.join(str(v or '').split())[:n]
+
+
+def stato(m: Mappatura) -> str:
+    """Lo stato di una voce come lo vede il titolare."""
+    if m.scelta:
+        return 'manuale' if m.come == 'manuale' else 'confermata'
+    if not m.proposta or m.proposta in (m.rifiutate or []):
+        return 'rifiutata' if m.rifiutate else 'aperta'
+    if m.origine in ('automatica', 'alias', 'imparata') and (m.fiducia is None or m.fiducia >= FIDUCIA_SICURA):
+        return 'associata'
+    return 'dubbia'
+
+
+def da_decidere(m: Mappatura) -> bool:
+    return stato(m) in ('aperta', 'dubbia') or (stato(m) == 'rifiutata' and bool(m.candidati))
+
+
+def ricevi(voci: list) -> dict:
+    """Le proposte di casa. Non toccano mai le scelte del titolare; tengono le voci che non arrivano più."""
+    if not isinstance(voci, list) or len(voci) > MASSIMO_VOCI:
+        raise NonValida('elenco delle voci mancante o troppo lungo')
+    t, n = adesso_ms(), {'nuove': 0, 'aggiornate': 0}
+    for x in voci:
+        if not isinstance(x, dict) or x.get('tipo') not in TIPI:
+            continue
+        sport, pinnacle = _testo(x.get('sport'), 30), _testo(x.get('pinnacle'), 200)
+        if not sport or not pinnacle:
+            continue
+        fiducia = x.get('fiducia')
+        valori = {'paese': _testo(x.get('paese'), 80), 'proposta': _testo(x.get('proposta'), 200),
+                  'origine': _testo(x.get('origine'), 20), 'nota': _testo(x.get('nota'), 300), 'visto_ms': t,
+                  'fiducia': float(fiducia) if isinstance(fiducia, (int, float)) and not isinstance(fiducia, bool) else None,
+                  'candidati': [_testo(c, 200) for c in (x.get('candidati') or [])[:30] if _testo(c, 200)]}
+        _, nuova = Mappatura.objects.update_or_create(tipo=x['tipo'], sport=sport, pinnacle=pinnacle, defaults=valori)
+        n['nuove' if nuova else 'aggiornate'] += 1
+    return n
+
+
+def decidi(pk: int, azione: str, nome: str, utente: str) -> Mappatura:
+    """Conferma (la proposta), rifiuta (la proposta, o la scelta di prima), scrive a mano, oppure toglie la scelta."""
+    m = Mappatura.objects.filter(pk=pk).first()
+    if m is None:
+        raise NonValida('voce sconosciuta')
+    if azione == 'conferma':
+        if not m.proposta:
+            raise NonValida('nessuna proposta da confermare: scrivi il nome a mano')
+        m.scelta, m.scelta_paese, m.come = m.proposta, m.paese, 'confermata'
+        m.rifiutate = [r for r in m.rifiutate or [] if r != m.proposta]
+    elif azione == 'rifiuta':
+        via = m.scelta or m.proposta
+        if not via:
+            raise NonValida('niente da rifiutare')
+        m.rifiutate = list(dict.fromkeys([*(m.rifiutate or []), via]))[-30:]
+        m.scelta, m.scelta_paese, m.come = '', '', ''
+    elif azione == 'manuale':
+        nome = _testo(nome, 200)
+        paese = m.paese
+        if m.tipo == 'lega' and SEPARATORE.strip() in nome:
+            paese, _, nome = (p.strip() for p in nome.partition(SEPARATORE.strip()))
+        if len(nome) < 2:
+            raise NonValida('scrivi il nome come lo mostra Goldbet')
+        m.scelta, m.scelta_paese, m.come = nome, _testo(paese, 80), 'manuale'
+        m.rifiutate = [r for r in m.rifiutate or [] if r != nome]
+    elif azione == 'riapri':
+        m.scelta, m.scelta_paese, m.come, m.rifiutate = '', '', '', []
+    else:
+        raise NonValida('azione sconosciuta')
+    m.deciso_ms, m.utente = adesso_ms(), utente[:150]
+    m.save()
+    return m
+
+
+def aggiungi(tipo: str, sport: str, pinnacle: str, goldbet: str, utente: str) -> Mappatura:
+    """Un'associazione scritta a mano dal titolare per un nome che casa non ha ancora mandato."""
+    if tipo not in TIPI:
+        raise NonValida('tipo: campionato o squadra')
+    sport, pinnacle = _testo(sport, 30), _testo(pinnacle, 200)
+    if sport not in SPORT_NOMI:
+        raise NonValida('sport sconosciuto')
+    if len(pinnacle) < 2:
+        raise NonValida('scrivi il nome come lo mostra Pinnacle')
+    m, _ = Mappatura.objects.get_or_create(tipo=tipo, sport=sport, pinnacle=pinnacle, defaults={'origine': 'titolare'})
+    return decidi(m.pk, 'manuale', goldbet, utente)
+
+
+def per_casa() -> dict:
+    """Le scelte del titolare, nella forma di dati/mappatura.json."""
+    fuori = {'leghe': [], 'squadre': [], 'adesso_ms': adesso_ms()}
+    for m in Mappatura.objects.order_by('pk'):
+        if not m.scelta and not m.rifiutate:
+            continue
+        dove = fuori['leghe' if m.tipo == 'lega' else 'squadre']
+        base = {'sport': m.sport, 'pinnacle': m.pinnacle}
+        if m.scelta:
+            dove.append({**base, 'goldbet': m.scelta, 'stato': m.come or 'confermata',
+                         **({'paese': m.scelta_paese} if m.tipo == 'lega' and m.scelta_paese else {})})
+        for r in m.rifiutate or []:
+            if r != m.scelta:
+                dove.append({**base, 'goldbet': r, 'stato': 'rifiutata'})
+    return fuori
+
+
+def elenco(tipo: str, sport: str = '', filtro: str = '', cerca: str = '') -> dict:
+    """Le voci della pagina: prima quelle da decidere, poi le altre; conti per sport e per stato."""
+    voci = list(Mappatura.objects.filter(tipo=tipo))
+    conti_sport: dict = {}
+    for m in voci:
+        conti_sport.setdefault(m.sport, {'tutte': 0, 'da_decidere': 0})
+        conti_sport[m.sport]['tutte'] += 1
+        conti_sport[m.sport]['da_decidere'] += da_decidere(m)
+    if sport:
+        voci = [m for m in voci if m.sport == sport]
+    conti_stato = {k: 0 for k in STATI} | {'tutte': len(voci)}
+    for m in voci:
+        conti_stato[stato(m)] += 1
+        conti_stato['da_decidere'] += da_decidere(m)
+    if filtro == 'da_decidere':
+        voci = [m for m in voci if da_decidere(m)]
+    elif filtro in STATI:
+        voci = [m for m in voci if stato(m) == filtro]
+    if cerca:
+        c = cerca.lower()
+        voci = [m for m in voci if c in f'{m.pinnacle} {m.proposta} {m.scelta} {m.paese}'.lower()]
+    voci.sort(key=lambda m: (not da_decidere(m), m.sport, m.pinnacle.lower()))
+    righe = [{'m': m, 'stato': stato(m), 'stato_nome': STATI[stato(m)], 'da_decidere': da_decidere(m),
+              'sport_nome': SPORT_NOMI.get(m.sport, m.sport),
+              'candidati': [c for c in m.candidati or [] if c not in (m.rifiutate or [])]} for m in voci]
+    sport_elenco = [(s, SPORT_NOMI.get(s, s), c['tutte'], c['da_decidere']) for s, c in sorted(conti_sport.items())]
+    return {'righe': righe, 'conti_stato': conti_stato, 'sport': sport_elenco, 'totale': len(righe)}

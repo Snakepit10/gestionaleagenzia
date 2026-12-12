@@ -14,10 +14,11 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from . import comandi as cmd
 from . import conti, grafici, totp
+from . import mappatura as mappa
 from .models import Accesso, Comando, Istantanea, Macchina, Ritmo, Saldo, SecondoFattore, Strategia
 from .views import BLOCCO, ERRORI_MASSIMI, _indirizzo, protetta
 
-SEZIONI = [('giocate', 'Giocate'), ('strategie', 'Strategie'), ('backtest', 'Backtest'), ('comandi', 'Comandi'), ('sistema', 'Sistema')]
+SEZIONI = [('giocate', 'Giocate'), ('strategie', 'Strategie'), ('backtest', 'Backtest'), ('comandi', 'Comandi'), ('mappatura', 'Mappatura'), ('sistema', 'Sistema')]
 TENUTI = ('g', 'p', 'da', 'a')
 
 
@@ -551,3 +552,44 @@ def sistema(request):
         'nodo': _stato_casa(),
     }
     return render(request, 'valuebet/pannello/sistema.html', ctx)
+
+
+@protetta
+@require_http_methods(['GET', 'POST'])
+def mappatura(request):
+    """Campionati e squadre di Pinnacle con il loro nome su Goldbet (12/12/2026): conferma, rifiuta o scrivi a mano."""
+    tipo = 'squadra' if request.GET.get('t') == 'squadre' else 'lega'
+    if request.method == 'POST':
+        try:
+            if request.POST.get('azione') == 'aggiungi':
+                m = mappa.aggiungi(request.POST.get('tipo', ''), request.POST.get('sport', ''), request.POST.get('pinnacle', ''),
+                                   request.POST.get('goldbet', ''), request.user.get_username())
+            else:
+                m = mappa.decidi(int(request.POST.get('id') or 0), request.POST.get('azione', ''), request.POST.get('goldbet', ''),
+                                 request.user.get_username())
+            messages.success(request, f'«{m.pinnacle}»: {mappa.STATI[mappa.stato(m)]}'
+                             + (f' → {m.scelta}' if m.scelta else '') + '. Casa la riceve entro un minuto.')
+        except (mappa.NonValida, ValueError) as e:
+            messages.error(request, f'Non fatto: {e}')
+        return redirect(request.get_full_path())
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET)
+    sport = request.GET.get('sport', '')
+    filtro = request.GET.get('f', 'da_decidere')
+    dati = mappa.elenco(tipo, sport, filtro, request.GET.get('q', '').strip())
+    pagina = max(1, int(request.GET.get('pag') or 1)) if str(request.GET.get('pag') or '1').isdigit() else 1
+    per_pagina = 100
+    ctx = _base(request, 'mappatura', g, p, periodi=False) | dati | {
+        'tipo': tipo, 'sport_scelto': sport, 'filtro': filtro, 'cerca': request.GET.get('q', ''),
+        'righe': dati['righe'][(pagina - 1) * per_pagina:pagina * per_pagina],
+        'pagina': pagina, 'pagine': max(1, -(-dati['totale'] // per_pagina)),
+        'filtri': [(k, n, _link(request, f=k, pag=None), filtro == k, dati['conti_stato'].get(k, 0)) for k, n in
+                   [('da_decidere', 'Da decidere'), ('dubbia', 'In dubbio'), ('aperta', 'Aperte'), ('associata', 'Automatiche'),
+                    ('confermata', 'Confermate'), ('manuale', 'A mano'), ('rifiutata', 'Rifiutate'), ('tutte', 'Tutte')]],
+        'schede': [('lega', 'Campionati', _link(request, t=None, pag=None, f=None)), ('squadra', 'Squadre', _link(request, t='squadre', pag=None, f=None))],
+        'sport_link': [('', 'Tutti', _link(request, sport=None, pag=None), not sport, None)]
+                      + [(s, n, _link(request, sport=s, pag=None), sport == s, dd) for s, n, _, dd in dati['sport']],
+        'sport_nomi': list(mappa.SPORT_NOMI.items()),
+        'pag_prima': _link(request, pag=pagina - 1) if pagina > 1 else '',
+        'pag_dopo': _link(request, pag=pagina + 1) if pagina * per_pagina < dati['totale'] else '',
+    }
+    return render(request, 'valuebet/pannello/mappatura.html', ctx)
