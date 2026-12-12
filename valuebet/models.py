@@ -96,6 +96,8 @@ class Segnale(models.Model):
     edge = models.FloatField(null=True)
     pin_nvp = models.FloatField(null=True)
     pin_limite = models.FloatField(null=True)
+    # 12/12/2026: nato da un calo di Pinnacle (1), da una partita ferma dell'ascolto (0), vuoto se non vale
+    calo = models.IntegerField(null=True)
     rilevato_ms = models.BigIntegerField(db_index=True)
 
 

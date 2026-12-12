@@ -33,7 +33,7 @@ def _link(request, percorso='', **cambi) -> str:
     return f'{percorso}?{urlencode(q, doseq=True)}' if q else (percorso or '?')
 
 
-MULTI = ('servizio', 'strategia', 'sport', 'mercato', 'sharp', 'lega', 'periodo', 'concessionario')
+MULTI = ('servizio', 'strategia', 'sport', 'mercato', 'sharp', 'lega', 'periodo', 'concessionario', 'calo')
 NUMERI = ('qmin', 'qmax', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
 AVANZATI_N = ('sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
 
@@ -54,7 +54,7 @@ NOMI_NUMERI = {'qmin': 'quota da', 'qmax': 'quota fino a', 'sb_min': 'value al s
                'qs_min': 'quota sharp da', 'qs_max': 'quota sharp fino a', 'vp_min': 'valore Pinnacle da',
                'vp_max': 'valore Pinnacle fino a', 'lim_min': 'limite Pinnacle da', 'clv_min': 'CLV da', 'clv_max': 'CLV fino a'}
 NOMI_MULTI = {'servizio': 'servizio', 'strategia': 'strategia', 'sport': 'sport', 'mercato': 'mercato', 'sharp': 'sharp',
-              'lega': 'lega', 'periodo': 'periodo', 'concessionario': 'concessionario'}
+              'lega': 'lega', 'periodo': 'periodo', 'concessionario': 'concessionario', 'calo': 'dopo un calo'}
 
 
 def _attivi(request, f) -> list[tuple[str, str]]:
@@ -67,7 +67,7 @@ def _attivi(request, f) -> list[tuple[str, str]]:
     for k in MULTI:
         for v in f.get(k) or []:
             nome = (grafici.servizio(v)[0] if k == 'servizio' else conti.nome_sport(v) if k == 'sport'
-                    else conti.nome_periodo(v) if k == 'periodo' else v)
+                    else conti.nome_periodo(v) if k == 'periodo' else conti.CALO_NOMI.get(v, v) if k == 'calo' else v)
             fuori.append((f'{NOMI_MULTI[k]}: {nome}', senza(k, v)))
     for k in NUMERI:
         if f.get(k) is not None:
@@ -81,7 +81,8 @@ def _opzioni(f, sc, strategie=None) -> dict:
     o = {'servizio': opz('servizio', sc['servizi'], lambda v: grafici.servizio(v)[0]),
          'sport': opz('sport', sc['sport'], conti.nome_sport), 'mercato': opz('mercato', sc['mercati']),
          'sharp': opz('sharp', sc['sharp']), 'periodo': [(v, n, v in f['periodo']) for v, n in sc['periodi']],
-         'concessionario': opz('concessionario', sc['concessionari']), 'lega': opz('lega', sc['leghe'])}
+         'concessionario': opz('concessionario', sc['concessionari']), 'lega': opz('lega', sc['leghe']),
+         'calo': opz('calo', sc.get('cali') or [], lambda v: conti.CALO_NOMI.get(v, v))}
     if strategie is not None:
         o['strategia'] = opz('strategia', strategie)
     return o

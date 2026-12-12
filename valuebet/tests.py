@@ -503,6 +503,23 @@ class Pannello(TestCase):
         self.assertEqual(r.status_code, 401)
 
 
+class FiltroCalo(TestCase):
+    """12/12/2026: filtro «dopo un calo di Pinnacle» (1 calo, 0 partita ferma dell'ascolto) nel Backtest e nelle strategie."""
+
+    def test_condizione_e_filtro(self):
+        from . import conti
+        from .models import Segnale
+        Segnale.objects.create(chiave='PM|PT1|11|0|0', servizio='ascolto', modo='PM', tipo='singola', calo=0, rilevato_ms=1)
+        Segnale.objects.create(chiave='PM|PT1|12|0|0', servizio='cali', modo='PM', tipo='singola', calo=1, rilevato_ms=1)
+        cond, motivo = conti.condizione_da_filtri('pm-s', {'calo': ['1']})
+        self.assertIsNone(motivo)
+        self.assertIn('s.calo IN (1)', cond)
+        s = {k: None for k in conti.CAMPI_S} | {'servizio': 'ascolto', 'calo': 0}
+        self.assertFalse(conti.passa_filtri(s, 2.0, None, {'calo': ['1']}))
+        self.assertTrue(conti.passa_filtri(s, 2.0, None, {'calo': ['0']}))
+        self.assertEqual(conti.scelte_carta('pm-s')['cali'], ['1', '0'])
+
+
 @override_settings(VALUEBET_CHIAVE=CHIAVE, VALUEBET_UTENTI=[])
 class Mappatura(TestCase):
     """Mappatura Pinnacle → Goldbet (12/12/2026): proposte da casa, scelte del titolare, ritorno a casa."""

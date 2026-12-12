@@ -144,14 +144,14 @@ def giocate(g: str, p: Periodo, filtri: dict | None = None) -> list[dict]:
     righe = [dict(zip(CAMPI_G, r)) for r in qs.order_by('piazzata_ms').values_list(*CAMPI_G)]
     seg = {s[0]: s[1:] for s in Segnale.objects.filter(chiave__in={r['chiave'] for r in righe})
            .values_list('chiave', 'evento', 'sport', 'mercato', 'lega', 'sharp', 'pin_limite', 'pct_surebet',
-                        'periodo', 'concessionario', 'quota_sharp', 'pin_nvp')}
+                        'periodo', 'concessionario', 'quota_sharp', 'pin_nvp', 'calo')}
     ordn = {o[0]: o[1:] for o in Ordine.objects.filter(ordine__in={r['ordine'] for r in righe})
             .values_list('ordine', 'clv_chiusura', 'nvp_chiusura', 'limite_chiusura')}
     for r in righe:
-        ev, sp, me, lega, sharp, lim, sb, per, conc, qs_, pnvp = seg.get(r['chiave'], ('', '', '', '', '', None, None, None, '', None, None))
+        ev, sp, me, lega, sharp, lim, sb, per, conc, qs_, pnvp, calo = seg.get(r['chiave'], ('', '', '', '', '', None, None, None, '', None, None, None))
         clv, nvp, limc = ordn.get(r['ordine'], (None, None, None))
         r.update(evento=ev or r['chiave'], sport=sp, mercato=me, lega=lega, sharp=sharp, limite=lim, pct_surebet=sb, t_ms=r['piazzata_ms'],
-                 periodo=per, concessionario=conc, quota_sharp=qs_,
+                 periodo=per, concessionario=conc, quota_sharp=qs_, calo=chiave_calo(calo),
                  valore_pin=(r['quota'] / pnvp - 1) * 100 if r['quota'] and pnvp else None,
                  clv=clv, nvp=nvp, limite_chiusura=limc, chiusa=r['unita'] is not None and bool(r['esito']))
     f = filtri or {}
@@ -163,6 +163,7 @@ def giocate(g: str, p: Periodo, filtri: dict | None = None) -> list[dict]:
     righe = [r for r in righe if scelto('servizio', r['servizio']) and scelto('strategia', r['strategia'])
              and scelto('sport', r['sport']) and scelto('sharp', r['sharp']) and scelto('lega', r['lega'])
              and scelto('periodo', chiave_periodo(r['periodo'])) and scelto('concessionario', r['concessionario'])
+             and scelto('calo', r['calo'])
              and _dentro_n(r['pct_surebet'], f.get('sb_min'), f.get('sb_max'))
              and _dentro_n(r['quota_sharp'], f.get('qs_min'), f.get('qs_max'))
              and _dentro_n(r['valore_pin'], f.get('vp_min'), f.get('vp_max'))
@@ -419,7 +420,15 @@ def campione(righe) -> dict:
 # ---------------------------------------------------------------- carta (backtest)
 CAMPI_O = ('ordine', 'chiave', 'creato_ms', 'importo', 'esito_carta', 'profitto_carta', 'quota_chiesta', 'clv_chiusura')
 CAMPI_S = ('chiave', 'modo', 'tipo', 'servizio', 'sport', 'mercato', 'sharp', 'quota_gb', 'pct_surebet', 'edge', 'lega', 'evento',
-           'periodo', 'quota_sharp', 'concessionario', 'pin_nvp', 'pin_limite')
+           'periodo', 'quota_sharp', 'concessionario', 'pin_nvp', 'pin_limite', 'calo')
+
+
+# 12/12/2026, il titolare: «sì, aggiungila» — filtro «dopo un calo di Pinnacle»: '1' sì, '0' partita ferma dell'ascolto
+CALO_NOMI = {'1': 'sì, dopo un calo', '0': 'no, partita ferma (ascolto)'}
+
+
+def chiave_calo(v) -> str:
+    return '' if v in (None, '') else str(int(v))
 
 
 def chiave_periodo(v) -> str:
@@ -459,7 +468,8 @@ def passa_filtri(s: dict, q, clv, f: dict) -> bool:
         return not sc or valore in sc
     if not (scelto('servizio', s['servizio']) and scelto('sport', s['sport']) and scelto('sharp', s['sharp'])
             and scelto('lega', s['lega']) and scelto('mercato', nome_mercato(s['mercato']))
-            and scelto('periodo', chiave_periodo(s['periodo'])) and scelto('concessionario', s['concessionario'])):
+            and scelto('periodo', chiave_periodo(s['periodo'])) and scelto('concessionario', s['concessionario'])
+            and scelto('calo', chiave_calo(s.get('calo')))):
         return False
     valore = (q / s['pin_nvp'] - 1) * 100 if q and s['pin_nvp'] else None
     clv = clv * 100 if clv is not None else None
@@ -498,6 +508,8 @@ def condizione_da_filtri(g: str, f: dict) -> tuple[str | None, str | None]:
         for campo in ('servizio', 'sport', 'sharp', 'lega', 'concessionario'):
             if f.get(campo):
                 parti.append(f"s.{campo} IN ({', '.join(_testo_sql(v) for v in sorted(set(f[campo])))})")
+        if f.get('calo'):
+            parti.append(f"s.calo IN ({', '.join(str(int(v)) for v in sorted(set(f['calo'])))})")
         if f.get('mercato'):
             voluti, pezzi = set(f['mercato']), set()
             for (m,) in Segnale.objects.filter(modo=modo).values_list('mercato').distinct():
@@ -645,7 +657,8 @@ def scelte_carta(g: str) -> dict:
     leghe = [x['lega'] for x in qs.exclude(lega='').values('lega').annotate(n=models.Count('id')).order_by('-n')]
     return {'servizi': distinti('servizio'), 'sport': distinti('sport'), 'sharp': distinti('sharp'),
             'mercati': sorted({nome_mercato(m) for m in distinti('mercato')}), 'leghe': leghe,
-            'periodi': [(v, nome_periodo(v)) for v in periodi], 'concessionari': distinti('concessionario')}
+            'periodi': [(v, nome_periodo(v)) for v in periodi], 'concessionari': distinti('concessionario'),
+            'cali': sorted({chiave_calo(x) for x in qs.values_list('calo', flat=True).distinct() if x is not None}, reverse=True)}
 
 
 # ---------------------------------------------------------------- tutte le strategie (vere, carta, conto del PC)
