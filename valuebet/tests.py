@@ -528,12 +528,12 @@ class Mappatura(TestCase):
         r = self.client.post('/valuebet/api/mappatura/', json.dumps(corpo), content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
         self.assertEqual(r.json()['nuove'], 2)
         leghe = self.client.get('/valuebet/mappatura/')
-        self.assertContains(leghe, 'tornei Goldbet · Italia · 3')
-        self.assertContains(leghe, 'data-v="Serie C Girone A"')
+        self.assertContains(leghe, 'class="casc" data-tipo="lega" data-sport="Football" data-paese="Italia"')
+        self.assertContains(leghe, 'Serie C Girone A')
         self.assertContains(leghe, 'Tutti i tornei Goldbet per nazione')
         squadre = self.client.get('/valuebet/mappatura/?t=squadre')
-        self.assertContains(squadre, 'partite Goldbet del torneo · 1')
-        self.assertContains(squadre, 'data-v="Alto Adige"')
+        self.assertContains(squadre, 'data-torneo="Italia · Serie B"')
+        self.assertContains(squadre, 'Alto Adige - Bari')
         self.assertContains(squadre, 'Tutte le partite Goldbet per nazione e torneo')
 
     def test_mercati(self):

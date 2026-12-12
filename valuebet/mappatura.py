@@ -265,12 +265,7 @@ def elenco(tipo: str, sport: str = '', filtro: str = '', cerca: str = '') -> dic
     sport_elenco = [(s, SPORT_NOMI.get(s, s), c['tutte'], c['da_decidere']) for s, c in sorted(conti_sport.items())]
     goldbet = elenco_goldbet(tipo, sport)
     dati_gb = goldbet.pop('dati')
-    for r in righe:
-        m = r['m']
-        if tipo == 'lega':
-            r['tornei_gb'] = (dati_gb.get('tornei') or {}).get(m.sport, {}).get(m.paese) or []
-        elif tipo == 'squadra':
-            partite_sport = (dati_gb.get('partite') or {}).get(m.sport, {})
-            r['partite_gb'] = [{'nome': t, 'partite': _con_ora(partite_sport.get(t) or [])} for t in m.tornei_gb or []]
-            r['n_partite_gb'] = sum(len(t['partite']) for t in r['partite_gb'])
-    return {'goldbet': goldbet, 'righe': righe, 'conti_stato': conti_stato, 'sport': sport_elenco, 'totale': len(righe)}
+    sport_righe = {r['m'].sport for r in righe}
+    chiave = 'tornei' if tipo == 'lega' else 'partite'
+    catalogo_gb = {} if tipo == 'mercato' else {chiave: {s: v for s, v in (dati_gb.get(chiave) or {}).items() if s in sport_righe}}
+    return {'goldbet': goldbet, 'catalogo_gb': catalogo_gb, 'righe': righe, 'conti_stato': conti_stato, 'sport': sport_elenco, 'totale': len(righe)}

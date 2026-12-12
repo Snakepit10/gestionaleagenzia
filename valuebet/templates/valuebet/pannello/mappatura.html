@@ -24,11 +24,7 @@
 {% if x.esempi %}<details class="es"{% if x.da_decidere %} open{% endif %}><summary>partite trovate · {{ x.esempi|length }}</summary>
 <table>{% for e in x.esempi %}<tr><td><span class="dv {% if e.dove == 'Goldbet' %}g{% else %}p{% endif %}">{{ e.dove }}</span></td>
 <td><b>{{ e.partita }}</b><br><small>{{ e.torneo }}{% if e.nota %} · {{ e.nota }}{% endif %}</small></td><td class="q">{% firstof e.quando "—" %}</td></tr>{% endfor %}</table></details>{% endif %}
-{% if x.tornei_gb %}<details class="es gb"><summary>tornei Goldbet · {{ m.paese }} · {{ x.tornei_gb|length }}</summary>
-<div class="lista">{% for t in x.tornei_gb %}<button type="button" class="pick" data-v="{{ t }}" title="scegli «{{ t }}»">{{ t }}</button>{% endfor %}</div></details>{% endif %}
-{% if x.n_partite_gb %}<details class="es gb"><summary>partite Goldbet del torneo · {{ x.n_partite_gb }}</summary>
-{% for t in x.partite_gb %}<div class="tg2">{{ t.nome }}</div>{% for r in t.partite %}<div class="pr"><span class="q">{% firstof r.quando "—" %}</span>
-<button type="button" class="pick" data-v="{{ r.casa }}">{{ r.casa }}</button> - <button type="button" class="pick" data-v="{{ r.ospite }}">{{ r.ospite }}</button></div>{% endfor %}{% endfor %}</details>{% endif %}</td>
+{% if tipo != 'mercato' %}<div class="casc" data-tipo="{{ tipo }}" data-sport="{{ m.sport }}" data-paese="{{ m.paese }}" data-torneo="{{ m.tornei_gb.0|default:'' }}"></div>{% endif %}</td>
 <td class="l"><div class="dec">
 {% if not m.scelta and m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="conferma"><button class="btn ok" type="submit" title="conferma «{{ m.proposta }}»">✓</button></form>{% endif %}
 {% if m.scelta or m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="rifiuta"><button class="btn ro" type="submit" title="rifiuta «{% firstof m.scelta m.proposta %}»">✗</button></form>{% endif %}
@@ -62,6 +58,8 @@
 .neg{color:#ff9b8f!important}
 .es{margin-top:6px}.es summary{cursor:pointer;color:#9fc5ff;font-size:12px}.es table{border-collapse:collapse;margin-top:4px;width:100%}
 .mappa .es td,.mappa tr.dd .es td:first-child{border:0!important}.es td{padding:2px 6px 2px 0!important;font-size:12px;vertical-align:top}.es td.q{white-space:nowrap;color:#cfcfcf}
+.casc{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.casc:before{content:'da Goldbet:';font-size:11px;color:#8fd3a8;width:100%}
+.casc select{font-size:12px;padding:4px 6px;max-width:220px}
 .lista{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.pick,.copia{background:#222;border:1px solid #3a3a3a;color:#ddd;border-radius:12px;padding:3px 9px;font-size:12px;cursor:pointer}
 .pick:hover,.copia:hover{border-color:#338ced}.pr .pick{border:0;background:none;padding:0;color:#ddd;text-decoration:underline dotted #666}
 .tg2{font-size:12px;color:#ffd7a8;margin:7px 0 2px}.pr{font-size:12px;padding:1px 0}.pr .q{color:#9c9c9c;display:inline-block;width:82px}
@@ -74,7 +72,44 @@
  .man{flex:1}.man input{flex:1;width:auto;min-width:0}.dec{width:100%}
  .es table,.es tbody{display:table!important;width:100%}.es tr{display:table-row!important;border:0!important;padding:0!important}.es td{display:table-cell!important}}
 </style>
+{{ catalogo_gb|json_script:"catalogo-gb" }}
 <script>
+(function(){
+ var el=document.getElementById('catalogo-gb'); if(!el) return;
+ var C=JSON.parse(el.textContent||'{}');
+ function opt(s,v,t){var o=document.createElement('option');o.value=v;o.textContent=t;s.appendChild(o);return o;}
+ function sel(box,ph){var s=document.createElement('select');opt(s,'',ph);box.appendChild(s);return s;}
+ function ora(ms){if(!ms)return '';return new Date(ms).toLocaleString('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',','');}
+ function nome(k){var i=k.indexOf(' · ');return i<0?k:k.slice(i+3);}
+ function paese(k){var i=k.indexOf(' · ');return i<0?'altri':k.slice(0,i);}
+ document.querySelectorAll('.casc').forEach(function(box){
+  var sport=box.dataset.sport, tr=box.closest('tr.voce'), inp=tr&&tr.querySelector('input[name=goldbet]');
+  function metti(v){if(inp){inp.value=v;inp.focus();}}
+  if(box.dataset.tipo==='lega'){
+   var T=(C.tornei||{})[sport]||{}, paesi=Object.keys(T).sort();
+   if(!paesi.length){box.remove();return;}
+   var sp=sel(box,'nazione ▾'), st=sel(box,'torneo ▾');
+   paesi.forEach(function(p){opt(sp,p,p+' ('+T[p].length+')');});
+   function tornei(){st.length=1;(T[sp.value]||[]).forEach(function(t){opt(st,t,t);});}
+   sp.onchange=tornei;
+   st.onchange=function(){if(st.value)metti(sp.value===box.dataset.paese?st.value:sp.value+' · '+st.value);};
+   if(T[box.dataset.paese]){sp.value=box.dataset.paese;tornei();}
+  }else{
+   var P=(C.partite||{})[sport]||{}, per={};
+   Object.keys(P).forEach(function(k){(per[paese(k)]=per[paese(k)]||[]).push(k);});
+   var paesi=Object.keys(per).sort();
+   if(!paesi.length){box.remove();return;}
+   var sp=sel(box,'nazione ▾'), st=sel(box,'torneo ▾'), sm=sel(box,'partita ▾'), sq=sel(box,'squadra ▾');
+   paesi.forEach(function(p){opt(sp,p,p+' ('+per[p].length+')');});
+   function tornei(){st.length=1;sm.length=1;sq.length=1;(per[sp.value]||[]).sort().forEach(function(k){opt(st,k,nome(k)+' ('+P[k].length+')');});}
+   function partite(){sm.length=1;sq.length=1;(P[st.value]||[]).forEach(function(r,j){opt(sm,String(j),(ora(r.inizio_ms)+'  '+r.partita).trim());});}
+   function squadre(){sq.length=1;var r=sm.value===''?null:(P[st.value]||[])[+sm.value];if(!r)return;r.partita.split(' - ').forEach(function(s){opt(sq,s.trim(),s.trim());});}
+   sp.onchange=tornei;st.onchange=partite;sm.onchange=squadre;sq.onchange=function(){if(sq.value)metti(sq.value);};
+   var t0=box.dataset.torneo;
+   if(t0&&P[t0]){sp.value=paese(t0);tornei();st.value=t0;partite();}
+  }
+ });
+})();
 document.addEventListener('click',function(e){
  var b=e.target.closest('.pick');
  if(b){var tr=b.closest('tr.voce'),i=tr&&tr.querySelector('input[name=goldbet]');if(i){i.value=b.dataset.v;i.focus();}return;}
