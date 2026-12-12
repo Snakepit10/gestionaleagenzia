@@ -420,7 +420,7 @@ def campione(righe) -> dict:
 # ---------------------------------------------------------------- carta (backtest)
 CAMPI_O = ('ordine', 'chiave', 'creato_ms', 'importo', 'esito_carta', 'profitto_carta', 'quota_chiesta', 'clv_chiusura')
 CAMPI_S = ('chiave', 'modo', 'tipo', 'servizio', 'sport', 'mercato', 'sharp', 'quota_gb', 'pct_surebet', 'edge', 'lega', 'evento',
-           'periodo', 'quota_sharp', 'concessionario', 'pin_nvp', 'pin_limite', 'calo')
+           'periodo', 'quota_sharp', 'concessionario', 'pin_nvp', 'pin_limite', 'calo', 'calo_pct')
 
 
 # 12/12/2026, il titolare: «sì, aggiungila» — filtro «dopo un calo di Pinnacle»: '1' sì, '0' partita ferma dell'ascolto
@@ -469,7 +469,7 @@ def passa_filtri(s: dict, q, clv, f: dict) -> bool:
     if not (scelto('servizio', s['servizio']) and scelto('sport', s['sport']) and scelto('sharp', s['sharp'])
             and scelto('lega', s['lega']) and scelto('mercato', nome_mercato(s['mercato']))
             and scelto('periodo', chiave_periodo(s['periodo'])) and scelto('concessionario', s['concessionario'])
-            and scelto('calo', chiave_calo(s.get('calo')))):
+            and scelto('calo', chiave_calo(s.get('calo'))) and _dentro_n(s.get('calo_pct'), f.get('cp_min'), f.get('cp_max'))):
         return False
     valore = (q / s['pin_nvp'] - 1) * 100 if q and s['pin_nvp'] else None
     clv = clv * 100 if clv is not None else None
@@ -528,7 +528,8 @@ def condizione_da_filtri(g: str, f: dict) -> tuple[str | None, str | None]:
             parti.append('(' + ' OR '.join(pp) + ')')
     except ValueError as e:
         return None, str(e)
-    for col, lo, hi in (('o.quota_chiesta', 'qmin', 'qmax'), ('s.pct_surebet', 'sb_min', 'sb_max'), ('s.quota_sharp', 'qs_min', 'qs_max')):
+    for col, lo, hi in (('o.quota_chiesta', 'qmin', 'qmax'), ('s.pct_surebet', 'sb_min', 'sb_max'), ('s.quota_sharp', 'qs_min', 'qs_max'),
+                        ('s.calo_pct', 'cp_min', 'cp_max')):
         if f.get(lo) is not None:
             parti.append(f"{col} >= {f[lo]:g}")
         if f.get(hi) is not None:

@@ -98,6 +98,7 @@ class Segnale(models.Model):
     pin_limite = models.FloatField(null=True)
     # 12/12/2026: nato da un calo di Pinnacle (1), da una partita ferma dell'ascolto (0), vuoto se non vale
     calo = models.IntegerField(null=True)
+    calo_pct = models.FloatField(null=True)            # di quanto è sceso Pinnacle prima del segnale, in %
     rilevato_ms = models.BigIntegerField(db_index=True)
 
 

@@ -518,6 +518,9 @@ class FiltroCalo(TestCase):
         self.assertFalse(conti.passa_filtri(s, 2.0, None, {'calo': ['1']}))
         self.assertTrue(conti.passa_filtri(s, 2.0, None, {'calo': ['0']}))
         self.assertEqual(conti.scelte_carta('pm-s')['cali'], ['1', '0'])
+        cond, _ = conti.condizione_da_filtri('pm-s', {'cp_min': 10.0})
+        self.assertIn('s.calo_pct >= 10', cond)
+        self.assertFalse(conti.passa_filtri(s | {'calo_pct': 5.0}, 2.0, None, {'cp_min': 10.0}))
 
 
 @override_settings(VALUEBET_CHIAVE=CHIAVE, VALUEBET_UTENTI=[])

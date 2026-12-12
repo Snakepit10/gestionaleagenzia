@@ -34,8 +34,8 @@ def _link(request, percorso='', **cambi) -> str:
 
 
 MULTI = ('servizio', 'strategia', 'sport', 'mercato', 'sharp', 'lega', 'periodo', 'concessionario', 'calo')
-NUMERI = ('qmin', 'qmax', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
-AVANZATI_N = ('sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
+NUMERI = ('qmin', 'qmax', 'cp_min', 'cp_max', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
+AVANZATI_N = ('cp_min', 'cp_max', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'vp_min', 'vp_max', 'lim_min', 'clv_min', 'clv_max')
 
 
 def _filtri_di(q) -> dict:
@@ -50,7 +50,7 @@ def _filtri_segnale(request) -> tuple[dict, int, str]:
     return f, avanzati, _link(request, **{k: None for k in MULTI + NUMERI})
 
 
-NOMI_NUMERI = {'qmin': 'quota da', 'qmax': 'quota fino a', 'sb_min': 'value al segnale da', 'sb_max': 'value al segnale fino a',
+NOMI_NUMERI = {'qmin': 'quota da', 'qmax': 'quota fino a', 'cp_min': 'calo Pinnacle da', 'cp_max': 'calo Pinnacle fino a', 'sb_min': 'value al segnale da', 'sb_max': 'value al segnale fino a',
                'qs_min': 'quota sharp da', 'qs_max': 'quota sharp fino a', 'vp_min': 'valore Pinnacle da',
                'vp_max': 'valore Pinnacle fino a', 'lim_min': 'limite Pinnacle da', 'clv_min': 'CLV da', 'clv_max': 'CLV fino a'}
 NOMI_MULTI = {'servizio': 'servizio', 'strategia': 'strategia', 'sport': 'sport', 'mercato': 'mercato', 'sharp': 'sharp',
