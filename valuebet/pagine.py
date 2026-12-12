@@ -558,7 +558,7 @@ def sistema(request):
 @require_http_methods(['GET', 'POST'])
 def mappatura(request):
     """Campionati e squadre di Pinnacle con il loro nome su Goldbet (12/12/2026): conferma, rifiuta o scrivi a mano."""
-    tipo = 'squadra' if request.GET.get('t') == 'squadre' else 'lega'
+    tipo = {'squadre': 'squadra', 'mercati': 'mercato'}.get(request.GET.get('t'), 'lega')
     if request.method == 'POST':
         try:
             if request.POST.get('azione') == 'aggiungi':
@@ -585,7 +585,8 @@ def mappatura(request):
         'filtri': [(k, n, _link(request, f=k, pag=None), filtro == k, dati['conti_stato'].get(k, 0)) for k, n in
                    [('da_decidere', 'Da decidere'), ('dubbia', 'In dubbio'), ('aperta', 'Aperte'), ('associata', 'Automatiche'),
                     ('confermata', 'Confermate'), ('manuale', 'A mano'), ('rifiutata', 'Rifiutate'), ('tutte', 'Tutte')]],
-        'schede': [('lega', 'Campionati', _link(request, t=None, pag=None, f=None)), ('squadra', 'Squadre', _link(request, t='squadre', pag=None, f=None))],
+        'schede': [('lega', 'Campionati', _link(request, t=None, pag=None, f=None)), ('squadra', 'Squadre', _link(request, t='squadre', pag=None, f=None)),
+                   ('mercato', 'Mercati', _link(request, t='mercati', pag=None, f=None))],
         'sport_link': [('', 'Tutti', _link(request, sport=None, pag=None), not sport, None)]
                       + [(s, n, _link(request, sport=s, pag=None), sport == s, dd) for s, n, _, dd in dati['sport']],
         'sport_nomi': list(mappa.SPORT_NOMI.items()),

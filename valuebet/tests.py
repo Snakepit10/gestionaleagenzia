@@ -518,6 +518,19 @@ class Mappatura(TestCase):
     def casa(self):
         return self.client.get('/valuebet/api/mappatura/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()
 
+    def test_mercati(self):
+        from .models import Mappatura as M
+        voci = [{'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': 'Handicap', 'proposta': 'T/T Handicap Games · 73',
+                 'origine': 'suggerita', 'fiducia': 0.5, 'candidati': ['T/T Handicap Games · 73'], 'nota': 'es. Sakamoto -2.5'}]
+        self.assertEqual(self.manda(voci).json()['nuove'], 1)
+        pagina = self.client.get('/valuebet/mappatura/?t=mercati')
+        self.assertContains(pagina, 'T/T Handicap Games · 73')
+        self.assertContains(pagina, 'Mercati · 1')
+        m = M.objects.get(tipo='mercato')
+        self.client.post('/valuebet/mappatura/?t=mercati', {'id': m.pk, 'azione': 'conferma'})
+        self.assertEqual(self.casa()['mercati'], [{'sport': 'Tennis', 'pinnacle': 'Handicap', 'goldbet': 'T/T Handicap Games · 73',
+                                                   'stato': 'confermata'}])
+
     def test_partite_trovate_nella_pagina(self):
         from .models import Mappatura as M
         voci = [{'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Sudtirol', 'proposta': '', 'origine': 'nessuna',

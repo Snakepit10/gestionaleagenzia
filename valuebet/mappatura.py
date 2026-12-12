@@ -17,7 +17,8 @@ from zoneinfo import ZoneInfo
 
 from .models import Mappatura
 
-TIPI = ('lega', 'squadra')
+TIPI = ('lega', 'squadra', 'mercato')
+ELENCHI = {'lega': 'leghe', 'squadra': 'squadre', 'mercato': 'mercati'}
 SPORT_NOMI = {'Football': 'Calcio', 'Basketball': 'Basket', 'Tennis': 'Tennis', 'Volleyball/Handball': 'Pallavolo e pallamano',
               'Hockey': 'Hockey'}
 STATI = {'da_decidere': 'da decidere', 'aperta': 'aperta', 'dubbia': 'in dubbio', 'associata': 'associata in automatico',
@@ -143,7 +144,7 @@ def decidi(pk: int, azione: str, nome: str, utente: str) -> Mappatura:
 def aggiungi(tipo: str, sport: str, pinnacle: str, goldbet: str, utente: str) -> Mappatura:
     """Un'associazione scritta a mano dal titolare per un nome che casa non ha ancora mandato."""
     if tipo not in TIPI:
-        raise NonValida('tipo: campionato o squadra')
+        raise NonValida('tipo: campionato, squadra o mercato')
     sport, pinnacle = _testo(sport, 30), _testo(pinnacle, 200)
     if sport not in SPORT_NOMI:
         raise NonValida('sport sconosciuto')
@@ -155,11 +156,11 @@ def aggiungi(tipo: str, sport: str, pinnacle: str, goldbet: str, utente: str) ->
 
 def per_casa() -> dict:
     """Le scelte del titolare, nella forma di dati/mappatura.json."""
-    fuori = {'leghe': [], 'squadre': [], 'adesso_ms': adesso_ms()}
+    fuori = {'leghe': [], 'squadre': [], 'mercati': [], 'adesso_ms': adesso_ms()}
     for m in Mappatura.objects.order_by('pk'):
         if not m.scelta and not m.rifiutate:
             continue
-        dove = fuori['leghe' if m.tipo == 'lega' else 'squadre']
+        dove = fuori[ELENCHI[m.tipo]]
         base = {'sport': m.sport, 'pinnacle': m.pinnacle}
         if m.scelta:
             dove.append({**base, 'goldbet': m.scelta, 'stato': m.come or 'confermata',
