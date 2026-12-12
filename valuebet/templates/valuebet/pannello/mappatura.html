@@ -12,7 +12,7 @@
  Le voci «in dubbio» e «aperte» hanno la mia indicazione: ✓ la confermi, ✗ la rifiuti (al giro dopo ti propongo un'altra), oppure scrivi il nome giusto.</p>
 <div class="tab"><table class="mappa">
 <tr><th class="l">Pinnacle</th><th class="l">Stato</th><th class="l">Goldbet</th><th class="l">Decidi</th></tr>
-{% for x in righe %}{% with m=x.m %}<tr{% if x.da_decidere %} class="dd"{% endif %}>
+{% for x in righe %}{% with m=x.m %}<tr class="voce{% if x.da_decidere %} dd{% endif %}">
 <td class="l w"><b>{{ m.pinnacle }}</b><br><small>{{ x.sport_nome }}{% if m.paese %} · {{ m.paese }}{% endif %}</small></td>
 <td class="l"><span class="pill {% if x.stato == 'confermata' or x.stato == 'manuale' %}ok{% elif x.stato == 'associata' %}at{% elif x.stato == 'rifiutata' %}ko{% else %}of{% endif %}">{{ x.stato_nome }}</span>
 {% if m.fiducia is not None and not m.scelta %}<br><small>somiglianza {% widthratio m.fiducia 1 100 %}%</small>{% endif %}</td>
@@ -23,7 +23,12 @@
 {% if m.rifiutate %}<br><small class="neg">rifiutate: {{ m.rifiutate|join:", "|truncatechars:90 }}</small>{% endif %}
 {% if x.esempi %}<details class="es"{% if x.da_decidere %} open{% endif %}><summary>partite trovate · {{ x.esempi|length }}</summary>
 <table>{% for e in x.esempi %}<tr><td><span class="dv {% if e.dove == 'Goldbet' %}g{% else %}p{% endif %}">{{ e.dove }}</span></td>
-<td><b>{{ e.partita }}</b><br><small>{{ e.torneo }}{% if e.nota %} · {{ e.nota }}{% endif %}</small></td><td class="q">{% firstof e.quando "—" %}</td></tr>{% endfor %}</table></details>{% endif %}</td>
+<td><b>{{ e.partita }}</b><br><small>{{ e.torneo }}{% if e.nota %} · {{ e.nota }}{% endif %}</small></td><td class="q">{% firstof e.quando "—" %}</td></tr>{% endfor %}</table></details>{% endif %}
+{% if x.tornei_gb %}<details class="es gb"><summary>tornei Goldbet · {{ m.paese }} · {{ x.tornei_gb|length }}</summary>
+<div class="lista">{% for t in x.tornei_gb %}<button type="button" class="pick" data-v="{{ t }}" title="scegli «{{ t }}»">{{ t }}</button>{% endfor %}</div></details>{% endif %}
+{% if x.n_partite_gb %}<details class="es gb"><summary>partite Goldbet del torneo · {{ x.n_partite_gb }}</summary>
+{% for t in x.partite_gb %}<div class="tg2">{{ t.nome }}</div>{% for r in t.partite %}<div class="pr"><span class="q">{% firstof r.quando "—" %}</span>
+<button type="button" class="pick" data-v="{{ r.casa }}">{{ r.casa }}</button> - <button type="button" class="pick" data-v="{{ r.ospite }}">{{ r.ospite }}</button></div>{% endfor %}{% endfor %}</details>{% endif %}</td>
 <td class="l"><div class="dec">
 {% if not m.scelta and m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="conferma"><button class="btn ok" type="submit" title="conferma «{{ m.proposta }}»">✓</button></form>{% endif %}
 {% if m.scelta or m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="rifiuta"><button class="btn ro" type="submit" title="rifiuta «{% firstof m.scelta m.proposta %}»">✗</button></form>{% endif %}
@@ -35,6 +40,13 @@
 </table></div>
 {% if pag_prima or pag_dopo %}<p style="display:flex;gap:8px;margin:10px 0 0">{% if pag_prima %}<a class="btn2" href="{{ pag_prima }}">← indietro</a>{% endif %}<span class="info">pagina {{ pagina }} di {{ pagine }}</span>{% if pag_dopo %}<a class="btn2" href="{{ pag_dopo }}">avanti →</a>{% endif %}</p>{% endif %}
 </div>
+
+{% if goldbet.gruppi %}<div class="card" style="margin-bottom:14px"><h3>{% if tipo == 'lega' %}Tutti i tornei Goldbet per nazione{% else %}Tutte le partite Goldbet per nazione e torneo{% endif %}</h3>
+<p class="sub">quelli che casa ha letto da Goldbet{% if goldbet.aggiornato %} · aggiornato {{ goldbet.aggiornato }}{% endif %}{% if tipo == 'lega' %} · un tocco su un nome lo copia, da incollare nella voce con «Nazione · Torneo»{% endif %}</p>
+{% for g in goldbet.gruppi %}<details class="es gb"><summary>{% if not sport_scelto %}{{ g.sport }} · {% endif %}{{ g.nome }} · {{ g.n }}</summary>
+{% if g.tornei %}<div class="lista">{% for t in g.tornei %}<button type="button" class="copia" data-v="{{ g.nome }} · {{ t }}">{{ t }}</button>{% endfor %}</div>
+{% else %}{% for t in g.gruppi %}<div class="tg2">{{ t.nome }}</div>{% for r in t.partite %}<div class="pr"><span class="q">{% firstof r.quando "—" %}</span> {{ r.partita }}</div>{% endfor %}{% endfor %}{% endif %}
+</details>{% endfor %}</div>{% endif %}
 
 <form class="card" method="post">{% csrf_token %}<input type="hidden" name="azione" value="aggiungi"><h3>Aggiungi un'associazione a mano</h3>
 <p class="sub">per un nome che casa non ha ancora mandato: scrivilo esattamente come su Pinnacle e come su Goldbet</p>
@@ -50,6 +62,10 @@
 .neg{color:#ff9b8f!important}
 .es{margin-top:6px}.es summary{cursor:pointer;color:#9fc5ff;font-size:12px}.es table{border-collapse:collapse;margin-top:4px;width:100%}
 .mappa .es td,.mappa tr.dd .es td:first-child{border:0!important}.es td{padding:2px 6px 2px 0!important;font-size:12px;vertical-align:top}.es td.q{white-space:nowrap;color:#cfcfcf}
+.lista{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.pick,.copia{background:#222;border:1px solid #3a3a3a;color:#ddd;border-radius:12px;padding:3px 9px;font-size:12px;cursor:pointer}
+.pick:hover,.copia:hover{border-color:#338ced}.pr .pick{border:0;background:none;padding:0;color:#ddd;text-decoration:underline dotted #666}
+.tg2{font-size:12px;color:#ffd7a8;margin:7px 0 2px}.pr{font-size:12px;padding:1px 0}.pr .q{color:#9c9c9c;display:inline-block;width:82px}
+.es.gb summary{color:#8fd3a8}.copia.ok{border-color:#2e9e5b;color:#8fe3b0}
 .dv{font-size:10px;padding:1px 5px;border-radius:4px;font-weight:600}.dv.p{background:#3a2a10;color:#ffb35c}.dv.g{background:#10303a;color:#6fd3ff}
 @media (max-width:700px){
  .mappa tr:first-child{display:none}.mappa,.mappa tbody,.mappa tr,.mappa td{display:block;width:auto}
@@ -58,4 +74,12 @@
  .man{flex:1}.man input{flex:1;width:auto;min-width:0}.dec{width:100%}
  .es table,.es tbody{display:table!important;width:100%}.es tr{display:table-row!important;border:0!important;padding:0!important}.es td{display:table-cell!important}}
 </style>
+<script>
+document.addEventListener('click',function(e){
+ var b=e.target.closest('.pick');
+ if(b){var tr=b.closest('tr.voce'),i=tr&&tr.querySelector('input[name=goldbet]');if(i){i.value=b.dataset.v;i.focus();}return;}
+ var c=e.target.closest('.copia');
+ if(c&&navigator.clipboard){navigator.clipboard.writeText(c.dataset.v).then(function(){c.classList.add('ok');setTimeout(function(){c.classList.remove('ok')},1200)});}
+});
+</script>
 {% endblock %}

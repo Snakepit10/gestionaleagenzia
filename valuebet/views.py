@@ -148,7 +148,10 @@ def mappatura_casa(request):
         return JsonResponse({'errore': 'troppo grande'}, status=413)
     try:
         corpo = _aperto(request) if request.META.get('HTTP_CONTENT_ENCODING') == 'gzip' else request.body
-        n = mappa.ricevi(json.loads(corpo)['voci'])
+        dati = json.loads(corpo)
+        n = mappa.ricevi(dati['voci'])
+        if dati.get('catalogo'):
+            mappa.ricevi_elenco(dati['catalogo'])
     except OverflowError:
         return JsonResponse({'errore': 'troppo grande'}, status=413)
     except (zlib.error, ValueError, KeyError, TypeError) as e:

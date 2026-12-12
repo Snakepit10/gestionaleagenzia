@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .models import Mappatura
+from .models import Mappatura, MappaturaElenco
 
 TIPI = ('lega', 'squadra', 'mercato')
 ELENCHI = {'lega': 'leghe', 'squadra': 'squadre', 'mercato': 'mercati'}
@@ -85,6 +85,70 @@ def esempi_da_mostrare(m: Mappatura) -> list:
     return fuori
 
 
+def ricevi_elenco(c) -> bool:
+    """L'elenco Goldbet di casa (tornei per sport e nazione, partite per sport e torneo), ripulito e salvato."""
+    if not isinstance(c, dict):
+        return False
+    tornei, partite = {}, {}
+    for sport, paesi in (c.get('tornei') or {}).items() if isinstance(c.get('tornei'), dict) else []:
+        if sport in SPORT_NOMI and isinstance(paesi, dict):
+            tornei[sport] = {_testo(p, 80): [_testo(n, 200) for n in nomi[:300] if _testo(n, 200)]
+                             for p, nomi in list(paesi.items())[:400] if _testo(p, 80) and isinstance(nomi, list)}
+    for sport, gruppi in (c.get('partite') or {}).items() if isinstance(c.get('partite'), dict) else []:
+        if sport in SPORT_NOMI and isinstance(gruppi, dict):
+            partite[sport] = {}
+            for torneo, righe in list(gruppi.items())[:1500]:
+                if _testo(torneo, 200) and isinstance(righe, list):
+                    partite[sport][_testo(torneo, 200)] = [
+                        {'partita': _testo(r.get('partita'), 200),
+                         'inizio_ms': r['inizio_ms'] if isinstance(r.get('inizio_ms'), int) and not isinstance(r.get('inizio_ms'), bool) else None}
+                        for r in righe[:80] if isinstance(r, dict) and _testo(r.get('partita'), 200)]
+    e, _ = MappaturaElenco.objects.get_or_create(pk=1)
+    e.dati, e.aggiornato_ms = {'tornei': tornei, 'partite': partite}, adesso_ms()
+    e.save()
+    return True
+
+
+def _quando(ms) -> str:
+    if not ms:
+        return ''
+    try:
+        return datetime.fromtimestamp(ms / 1000, ROMA).strftime('%d/%m %H:%M')
+    except (OverflowError, OSError, ValueError, TypeError):
+        return ''
+
+
+def _con_ora(righe: list) -> list:
+    fuori = []
+    for r in righe:
+        casa, _, ospite = r['partita'].partition(' - ')
+        fuori.append({**r, 'quando': _quando(r.get('inizio_ms')), 'casa': casa, 'ospite': ospite})
+    return fuori
+
+
+def elenco_goldbet(tipo: str, sport: str) -> dict:
+    """Per il fondo della pagina: tornei per nazione (campionati) o partite per nazione e torneo (squadre)."""
+    e = MappaturaElenco.objects.filter(pk=1).first()
+    dati = e.dati if e else {}
+    sport_scelti = [sport] if sport else list(SPORT_NOMI)
+    gruppi = []
+    if tipo == 'lega':
+        for s in sport_scelti:
+            for paese, nomi in sorted((dati.get('tornei') or {}).get(s, {}).items()):
+                gruppi.append({'sport': SPORT_NOMI.get(s, s), 'nome': paese, 'tornei': nomi, 'n': len(nomi)})
+    elif tipo == 'squadra':
+        for s in sport_scelti:
+            per_paese: dict = {}
+            for torneo, righe in (dati.get('partite') or {}).get(s, {}).items():
+                paese, _, nome = torneo.partition(' · ')
+                per_paese.setdefault(paese if nome else '', []).append({'nome': torneo, 'partite': _con_ora(righe)})
+            for paese, tornei in sorted(per_paese.items()):
+                tornei.sort(key=lambda t: t['nome'])
+                gruppi.append({'sport': SPORT_NOMI.get(s, s), 'nome': paese or 'altri', 'gruppi': tornei,
+                               'n': sum(len(t['partite']) for t in tornei)})
+    return {'gruppi': gruppi, 'aggiornato': _quando(e.aggiornato_ms) if e else '', 'dati': dati}
+
+
 def ricevi(voci: list) -> dict:
     """Le proposte di casa. Non toccano mai le scelte del titolare; tengono le voci che non arrivano più."""
     if not isinstance(voci, list) or len(voci) > MASSIMO_VOCI:
@@ -101,7 +165,8 @@ def ricevi(voci: list) -> dict:
                   'origine': _testo(x.get('origine'), 20), 'nota': _testo(x.get('nota'), 300), 'visto_ms': t,
                   'fiducia': float(fiducia) if isinstance(fiducia, (int, float)) and not isinstance(fiducia, bool) else None,
                   'candidati': [_testo(c, 200) for c in (x.get('candidati') or [])[:30] if _testo(c, 200)],
-                  'esempi': _esempi(x.get('esempi'))}
+                  'esempi': _esempi(x.get('esempi')),
+                  'tornei_gb': [_testo(t, 200) for t in (x.get('tornei_gb') or [])[:6] if _testo(t, 200)]}
         _, nuova = Mappatura.objects.update_or_create(tipo=x['tipo'], sport=sport, pinnacle=pinnacle, defaults=valori)
         n['nuove' if nuova else 'aggiornate'] += 1
     return n
@@ -198,4 +263,14 @@ def elenco(tipo: str, sport: str = '', filtro: str = '', cerca: str = '') -> dic
               'candidati': [c for c in m.candidati or [] if c not in (m.rifiutate or [])],
               'esempi': esempi_da_mostrare(m)} for m in voci]
     sport_elenco = [(s, SPORT_NOMI.get(s, s), c['tutte'], c['da_decidere']) for s, c in sorted(conti_sport.items())]
-    return {'righe': righe, 'conti_stato': conti_stato, 'sport': sport_elenco, 'totale': len(righe)}
+    goldbet = elenco_goldbet(tipo, sport)
+    dati_gb = goldbet.pop('dati')
+    for r in righe:
+        m = r['m']
+        if tipo == 'lega':
+            r['tornei_gb'] = (dati_gb.get('tornei') or {}).get(m.sport, {}).get(m.paese) or []
+        elif tipo == 'squadra':
+            partite_sport = (dati_gb.get('partite') or {}).get(m.sport, {})
+            r['partite_gb'] = [{'nome': t, 'partite': _con_ora(partite_sport.get(t) or [])} for t in m.tornei_gb or []]
+            r['n_partite_gb'] = sum(len(t['partite']) for t in r['partite_gb'])
+    return {'goldbet': goldbet, 'righe': righe, 'conti_stato': conti_stato, 'sport': sport_elenco, 'totale': len(righe)}

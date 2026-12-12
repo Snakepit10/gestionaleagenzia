@@ -518,6 +518,24 @@ class Mappatura(TestCase):
     def casa(self):
         return self.client.get('/valuebet/api/mappatura/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()
 
+    def test_elenco_goldbet_nella_pagina(self):
+        corpo = {'voci': [{'tipo': 'lega', 'sport': 'Football', 'pinnacle': 'Italy - Serie C', 'paese': 'Italia', 'proposta': '',
+                           'origine': 'nessuna'},
+                          {'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Sudtirol', 'proposta': '', 'origine': 'nessuna',
+                           'tornei_gb': ['Italia · Serie B']}],
+                 'catalogo': {'tornei': {'Football': {'Italia': ['Serie A', 'Serie B', 'Serie C Girone A']}},
+                              'partite': {'Football': {'Italia · Serie B': [{'partita': 'Alto Adige - Bari', 'inizio_ms': 1_765_558_800_000}]}}}}
+        r = self.client.post('/valuebet/api/mappatura/', json.dumps(corpo), content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        self.assertEqual(r.json()['nuove'], 2)
+        leghe = self.client.get('/valuebet/mappatura/')
+        self.assertContains(leghe, 'tornei Goldbet · Italia · 3')
+        self.assertContains(leghe, 'data-v="Serie C Girone A"')
+        self.assertContains(leghe, 'Tutti i tornei Goldbet per nazione')
+        squadre = self.client.get('/valuebet/mappatura/?t=squadre')
+        self.assertContains(squadre, 'partite Goldbet del torneo · 1')
+        self.assertContains(squadre, 'data-v="Alto Adige"')
+        self.assertContains(squadre, 'Tutte le partite Goldbet per nazione e torneo')
+
     def test_mercati(self):
         from .models import Mappatura as M
         voci = [{'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': 'Handicap', 'proposta': 'T/T Handicap Games · 73',
