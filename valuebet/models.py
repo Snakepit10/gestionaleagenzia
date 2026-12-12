@@ -256,6 +256,7 @@ class Mappatura(models.Model):
     origine = models.CharField(max_length=20, blank=True)   # automatica, alias, imparata, suggerita, nessuna
     fiducia = models.FloatField(null=True)                  # 0-1: quanto la proposta somiglia
     candidati = models.JSONField(default=list, blank=True)  # altri nomi Goldbet possibili (per scegliere a mano)
+    esempi = models.JSONField(default=list, blank=True)     # partite trovate: dove, torneo, partita, inizio_ms
     nota = models.CharField(max_length=300, blank=True)
     scelta = models.CharField(max_length=200, blank=True)   # nome Goldbet scelto dal titolare
     scelta_paese = models.CharField(max_length=80, blank=True)

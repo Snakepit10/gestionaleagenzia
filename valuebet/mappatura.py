@@ -12,6 +12,8 @@ che rimangono aperti o in dubbio, mi dai un'indicazione... io te la confermo opp
 from __future__ import annotations
 
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from .models import Mappatura
 
@@ -22,6 +24,8 @@ STATI = {'da_decidere': 'da decidere', 'aperta': 'aperta', 'dubbia': 'in dubbio'
          'confermata': 'confermata', 'manuale': 'scritta a mano', 'rifiutata': 'rifiutata'}
 FIDUCIA_SICURA = 0.8
 MASSIMO_VOCI = 5000
+ROMA = ZoneInfo('Europe/Rome')
+MASSIMO_ESEMPI = 8
 SEPARATORE = ' · '                 # «Paese · Torneo» quando il titolare scrive anche il paese
 
 
@@ -52,6 +56,34 @@ def da_decidere(m: Mappatura) -> bool:
     return stato(m) in ('aperta', 'dubbia') or (stato(m) == 'rifiutata' and bool(m.candidati))
 
 
+def _esempi(righe) -> list:
+    """Le partite trovate da casa per una voce: dove (Pinnacle o Goldbet), competizione, partita, inizio, nota."""
+    fuori = []
+    for r in righe if isinstance(righe, list) else []:
+        if not isinstance(r, dict) or r.get('dove') not in ('Pinnacle', 'Goldbet') or not _testo(r.get('partita'), 200):
+            continue
+        inizio = r.get('inizio_ms')
+        fuori.append({'dove': r['dove'], 'torneo': _testo(r.get('torneo'), 200), 'partita': _testo(r.get('partita'), 200),
+                      'inizio_ms': int(inizio) if isinstance(inizio, (int, float)) and not isinstance(inizio, bool) else None,
+                      'nota': _testo(r.get('nota'), 80)})
+        if len(fuori) >= MASSIMO_ESEMPI:
+            break
+    return fuori
+
+
+def esempi_da_mostrare(m: Mappatura) -> list:
+    fuori = []
+    for r in m.esempi or []:
+        quando = ''
+        if r.get('inizio_ms'):
+            try:
+                quando = datetime.fromtimestamp(r['inizio_ms'] / 1000, ROMA).strftime('%d/%m %H:%M')
+            except (OverflowError, OSError, ValueError):
+                quando = ''
+        fuori.append({**r, 'quando': quando})
+    return fuori
+
+
 def ricevi(voci: list) -> dict:
     """Le proposte di casa. Non toccano mai le scelte del titolare; tengono le voci che non arrivano più."""
     if not isinstance(voci, list) or len(voci) > MASSIMO_VOCI:
@@ -67,7 +99,8 @@ def ricevi(voci: list) -> dict:
         valori = {'paese': _testo(x.get('paese'), 80), 'proposta': _testo(x.get('proposta'), 200),
                   'origine': _testo(x.get('origine'), 20), 'nota': _testo(x.get('nota'), 300), 'visto_ms': t,
                   'fiducia': float(fiducia) if isinstance(fiducia, (int, float)) and not isinstance(fiducia, bool) else None,
-                  'candidati': [_testo(c, 200) for c in (x.get('candidati') or [])[:30] if _testo(c, 200)]}
+                  'candidati': [_testo(c, 200) for c in (x.get('candidati') or [])[:30] if _testo(c, 200)],
+                  'esempi': _esempi(x.get('esempi'))}
         _, nuova = Mappatura.objects.update_or_create(tipo=x['tipo'], sport=sport, pinnacle=pinnacle, defaults=valori)
         n['nuove' if nuova else 'aggiornate'] += 1
     return n
@@ -161,6 +194,7 @@ def elenco(tipo: str, sport: str = '', filtro: str = '', cerca: str = '') -> dic
     voci.sort(key=lambda m: (not da_decidere(m), m.sport, m.pinnacle.lower()))
     righe = [{'m': m, 'stato': stato(m), 'stato_nome': STATI[stato(m)], 'da_decidere': da_decidere(m),
               'sport_nome': SPORT_NOMI.get(m.sport, m.sport),
-              'candidati': [c for c in m.candidati or [] if c not in (m.rifiutate or [])]} for m in voci]
+              'candidati': [c for c in m.candidati or [] if c not in (m.rifiutate or [])],
+              'esempi': esempi_da_mostrare(m)} for m in voci]
     sport_elenco = [(s, SPORT_NOMI.get(s, s), c['tutte'], c['da_decidere']) for s, c in sorted(conti_sport.items())]
     return {'righe': righe, 'conti_stato': conti_stato, 'sport': sport_elenco, 'totale': len(righe)}

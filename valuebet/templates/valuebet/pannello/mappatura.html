@@ -20,7 +20,10 @@
 {% elif m.proposta and m.proposta not in m.rifiutate %}{% if x.stato == 'associata' %}{{ m.proposta }}{% else %}<span class="prop">secondo me: <b>{{ m.proposta }}</b></span>{% endif %}
 {% else %}<small>nessuna proposta</small>{% endif %}
 {% if m.nota %}<br><small>{{ m.nota }}</small>{% endif %}
-{% if m.rifiutate %}<br><small class="neg">rifiutate: {{ m.rifiutate|join:", "|truncatechars:90 }}</small>{% endif %}</td>
+{% if m.rifiutate %}<br><small class="neg">rifiutate: {{ m.rifiutate|join:", "|truncatechars:90 }}</small>{% endif %}
+{% if x.esempi %}<details class="es"{% if x.da_decidere %} open{% endif %}><summary>partite trovate · {{ x.esempi|length }}</summary>
+<table>{% for e in x.esempi %}<tr><td><span class="dv {% if e.dove == 'Goldbet' %}g{% else %}p{% endif %}">{{ e.dove }}</span></td>
+<td><b>{{ e.partita }}</b><br><small>{{ e.torneo }}{% if e.nota %} · {{ e.nota }}{% endif %}</small></td><td class="q">{% firstof e.quando "—" %}</td></tr>{% endfor %}</table></details>{% endif %}</td>
 <td class="l"><div class="dec">
 {% if not m.scelta and m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="conferma"><button class="btn ok" type="submit" title="conferma «{{ m.proposta }}»">✓</button></form>{% endif %}
 {% if m.scelta or m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="rifiuta"><button class="btn ro" type="submit" title="rifiuta «{% firstof m.scelta m.proposta %}»">✗</button></form>{% endif %}
@@ -45,10 +48,14 @@
 .mappa .prop b{color:#ffd7a8}.dec{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.dec form{margin:0}
 .man{display:flex;gap:6px;align-items:center}.man input{width:180px}.btn.ok{background:#2e8b57}.btn.ok,.dec .btn.ro{padding:6px 11px}
 .neg{color:#ff9b8f!important}
+.es{margin-top:6px}.es summary{cursor:pointer;color:#9fc5ff;font-size:12px}.es table{border-collapse:collapse;margin-top:4px;width:100%}
+.mappa .es td,.mappa tr.dd .es td:first-child{border:0!important}.es td{padding:2px 6px 2px 0!important;font-size:12px;vertical-align:top}.es td.q{white-space:nowrap;color:#cfcfcf}
+.dv{font-size:10px;padding:1px 5px;border-radius:4px;font-weight:600}.dv.p{background:#3a2a10;color:#ffb35c}.dv.g{background:#10303a;color:#6fd3ff}
 @media (max-width:700px){
  .mappa tr:first-child{display:none}.mappa,.mappa tbody,.mappa tr,.mappa td{display:block;width:auto}
  .mappa tr{border-bottom:1px solid #2c2c2c;padding:8px 0}.mappa td{border:0!important;padding:3px 8px;text-align:left}
  .mappa tr.dd{border-left:3px solid #d9822b}.mappa tr.dd td:first-child{border-left:0!important}
- .man{flex:1}.man input{flex:1;width:auto;min-width:0}.dec{width:100%}}
+ .man{flex:1}.man input{flex:1;width:auto;min-width:0}.dec{width:100%}
+ .es table,.es tbody{display:table!important;width:100%}.es tr{display:table-row!important;border:0!important;padding:0!important}.es td{display:table-cell!important}}
 </style>
 {% endblock %}

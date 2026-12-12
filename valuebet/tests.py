@@ -518,6 +518,21 @@ class Mappatura(TestCase):
     def casa(self):
         return self.client.get('/valuebet/api/mappatura/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()
 
+    def test_partite_trovate_nella_pagina(self):
+        from .models import Mappatura as M
+        voci = [{'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Sudtirol', 'proposta': '', 'origine': 'nessuna',
+                 'esempi': [{'dove': 'Pinnacle', 'torneo': 'Italy - Serie B', 'partita': 'Sudtirol - Bari', 'inizio_ms': 1_765_558_800_000},
+                            {'dove': 'Goldbet', 'torneo': 'Serie B', 'partita': 'Alto Adige - Bari', 'inizio_ms': 1_765_558_800_000,
+                             'nota': 'stesso torneo, stessa ora'},
+                            {'dove': 'altrove', 'partita': 'x'}, 'boh']}]
+        self.assertEqual(self.manda(voci).json()['nuove'], 1)
+        self.assertEqual(len(M.objects.get(pinnacle='Sudtirol').esempi), 2)
+        pagina = self.client.get('/valuebet/mappatura/?t=squadre')
+        self.assertContains(pagina, 'partite trovate · 2')
+        self.assertContains(pagina, 'Alto Adige - Bari')
+        self.assertContains(pagina, '12/12 18:00')                       # ora di Roma
+        self.assertContains(pagina, 'stesso torneo, stessa ora')
+
     def test_proposte_scelte_e_ritorno_a_casa(self):
         from django.test import Client
         from .models import Mappatura as M
