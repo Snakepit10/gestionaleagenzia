@@ -373,6 +373,26 @@ class Pannello(TestCase):
         self.client.post('/valuebet/strategie/nuova/', {'versione_di': 'non-esiste', 'titolo': 'X y z', 'condizione': 's.sport = 1'})
         self.assertEqual(Comando.objects.count(), 2)
 
+    def test_senza_importo_proprio_si_vede_la_base(self):
+        """13/12/2026: una strategia senza importo suo gioca la base delle puntate (5 €): la pagina lo dice."""
+        from .models import Strategia
+        Istantanea.objects.update_or_create(nome='stato', defaults={
+            'dati': gzip.compress(b'{"online": {"limiti": {"importo_eur": 5}}}'), 'byte': 40, 'creata_ms': 5})
+        Strategia.objects.create(nome='ag-senza-importo', titolo='Senza importo', condizione="s.servizio = 'ascolto'", autorizzata_ms=5)
+        Strategia.objects.create(nome='ag-a-uno', titolo='A un euro', condizione="s.servizio = 'ascolto'", autorizzata_ms=5, importo_eur=1)
+        html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-senza-importo').content.decode()
+        self.assertIn('5 € base', html)
+        self.assertIn('adesso <b>5 €</b>', html)
+        html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-a-uno').content.decode()
+        self.assertIn('Gioca <b>1 €</b> a giocata', html)
+        # un comando rifiutato dal nodo si vede, con il motivo
+        from .models import Comando
+        Comando.objects.create(tipo='togli', valore='ag-a-uno', stato='rifiutato', creato_ms=1, scade_ms=2,
+                               esito='Errore sul nodo (TimeoutError)')
+        html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-a-uno').content.decode()
+        self.assertIn('non è stato eseguito', html)
+        self.assertIn('TimeoutError', html)
+
     def test_strategia_nuova_senza_ordini_visibile_con_interruttore_e_importo(self):
         """11/12/2026: una strategia appena nata si vede anche senza ordini; importo e interruttore dal sito."""
         import json as _j

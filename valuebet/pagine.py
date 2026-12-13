@@ -294,6 +294,9 @@ def strategie(request):
         # comandi sulle strategie mandati e non ancora eseguiti dal nodo: l'interruttore lo dice
         'in_corso': {c.valore.split('|')[0] for c in Comando.objects.filter(
             tipo__in=['autorizza', 'togli', 'strategia_importo'], stato__in=['attesa', 'preso'])},
+        # 13/12/2026, il titolare: «ho impostato tutte le strategie a 1 € e avete giocato a 5 €». Una strategia senza
+        # importo suo gioca l'importo base delle puntate: va mostrato, non lasciato vuoto
+        'importo_base': _importo_base(),
     }
     ctx['cond_prova'], ctx['cond_errore'] = conti.condizione_da_filtri(g, f)
     if scelta:
@@ -316,6 +319,11 @@ def strategie(request):
                          colore=grafici.servizio(o['servizio'])[1], esito_nome=conti.ESITI.get(o['esito_carta'], 'in attesa'))
                     for o in ordini][:quante]
         info = next((x for x in elenco if x['nome'] == scelta), None)
+        # l'ultimo comando su questa strategia, se non è andato a buon fine: deve vedersi, con il motivo
+        ultimo = next((k for k in Comando.objects.filter(tipo__in=['autorizza', 'togli', 'strategia_importo'],
+                                                         valore__startswith=scelta)[:20]
+                       if k.valore.split('|')[0] == scelta), None)
+        ctx['comando_fallito'] = ultimo if ultimo and ultimo.stato in ('rifiutato', 'scaduto') else None
         ctx |= {
             'r': conti.riepilogo(mie), 'ff': ff, 'campione': conti.campione(mie), 'cc': cc, 'info': info,
             'graf_fortuna': grafici.linee([(ff['att'], grafici.GRI, '5 4'), (ff['cur'], grafici.ARA, '')], h=220,
@@ -447,6 +455,18 @@ def _codice_ok(request) -> tuple[bool, str]:
     sf.errori, sf.ultimo_passo = 0, passo
     sf.save()
     return True, ''
+
+
+def _importo_base():
+    """L'importo base delle puntate (config/online.json di casa), dall'ultimo stato mandato dal nodo; None se non si sa."""
+    i = Istantanea.objects.filter(nome='stato').first()
+    if i is None:
+        return None
+    try:
+        d = json.loads(gzip.decompress(bytes(i.dati)))
+    except (OSError, ValueError):
+        return None
+    return ((d.get('online') or {}).get('limiti') or {}).get('importo_eur')
 
 
 def _stato_casa() -> dict:
