@@ -262,6 +262,21 @@ class Pannello(TestCase):
         self.assertIn('Ordini (2)', html)
         self.assertIn('−0,5', html)                           # carta: +0,5 − 1,0
         self.assertIn('Matrice sulla carta', html)
+        self.assertIn('Nessun ordine regolato prima della registrazione', html)
+
+    def test_backtest_separato_dalla_prova(self):
+        """13/12/2026: gli ordini di prima della registrazione sono il backtest, mai sommati alla prova."""
+        from . import magazzino
+        from .models import Strategia
+        Strategia.objects.create(nome='ag-bt', titolo='Con backtest')
+        magazzino.scrivi('strategia_ordine', [{'strategia': 'ag-bt', 'ordine': 'c0', 'prova': 0},
+                                              {'strategia': 'ag-bt', 'ordine': 'c1', 'prova': 0}])
+        elenco = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto').content.decode()
+        self.assertIn('backtest 2', elenco)
+        html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-bt&vista=ordini').content.decode()
+        self.assertIn('Backtest: prima della registrazione', html)
+        self.assertIn('Ordini (0)', html)                     # la prova resta vuota
+        self.assertIn('prova ancora vuota', html)
 
     def test_strategie_solo_della_categoria(self):
         from .models import Strategia

@@ -306,6 +306,9 @@ def strategie(request):
         ordini = conti.ordini_strategia(scelta, g, p, ammessi, ripetuti, tolti)
         carta = sorted((o for o in ordini if o['chiusa']), key=lambda o: o['creato_ms'])
         cc = conti.conti_carta(carta)
+        # backtest: la stessa condizione sugli ordini nati prima della registrazione (13/12/2026)
+        prima = conti.ordini_strategia(scelta, g, p, ammessi, ripetuti, prova=False)
+        bc = conti.conti_carta(sorted((o for o in prima if o['chiusa']), key=lambda o: o['creato_ms']))
         ff = conti.fascia_fortuna(mie)
         n = len(ff['cur'])
         vista = request.GET.get('vista') if request.GET.get('vista') in ('giocate', 'ordini') else ('giocate' if mie else 'ordini')
@@ -329,6 +332,8 @@ def strategie(request):
             'graf_fortuna': grafici.linee([(ff['att'], grafici.GRI, '5 4'), (ff['cur'], grafici.ARA, '')], h=220,
                                           fascia=(ff['su'], ff['giu']), etichette=[str(i + 1) for i in range(n)]) if n else '',
             'graf_carta': grafici.linee([(cc['curva'], grafici.GIA, '')], h=220, etichette=cc['giorni']) if cc['curva'] else '',
+            'bc': bc, 'n_prima': len(prima),
+            'graf_bt': grafici.linee([(bc['curva'], grafici.GRI, '')], h=200, etichette=bc['giorni']) if bc['curva'] else '',
             'graf_calib': grafici.calibrazione(conti.calibrazione(mie)),
             'imbuto': conti.imbuto(ordini, mie),
             'tolti': tolti[0] if tolti else 0,

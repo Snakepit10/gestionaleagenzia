@@ -177,6 +177,8 @@ class StrategiaOrdine(models.Model):
     Lo calcola il PC con la stessa condizione della valutazione (10/12/2026)."""
     strategia = models.CharField(max_length=80, db_index=True)
     ordine = models.CharField(max_length=40, db_index=True)
+    # True dalla registrazione (la prova che conta); False prima: backtest, solo per formulare ipotesi (13/12/2026)
+    prova = models.BooleanField(default=True, db_index=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['strategia', 'ordine'], name='vb_strategia_ordine_unico')]

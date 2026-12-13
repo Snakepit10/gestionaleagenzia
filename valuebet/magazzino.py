@@ -35,7 +35,7 @@ def _pulita(modello, riga: dict) -> dict:
         raise ValueError(f'campi sconosciuti: {sorted(sconosciuti)}')
     fuori = {}
     for nome, f in noti.items():
-        v = riga.get(nome)
+        v = riga.get(nome) if nome in riga or not f.has_default() else f.get_default()   # campo mancante: il suo valore di base
         if v is None and not f.null:
             v = '' if f.get_internal_type() in ('CharField', 'TextField') else (False if f.get_internal_type() == 'BooleanField' else v)
         if isinstance(v, str) and getattr(f, 'max_length', None):

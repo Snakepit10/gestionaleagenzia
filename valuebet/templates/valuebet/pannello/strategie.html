@@ -11,7 +11,7 @@
 {% for x in elenco %}<a class="sl {% if x.scelta %}on{% endif %}" href="{{ x.link }}" style="display:block">
 <span style="display:flex;justify-content:space-between;gap:6px"><span>{{ x.titolo|truncatechars:36 }}</span>
 <span>{% if x.nome in in_corso %}<span class="pill of">in invio</span>{% elif x.autorizzata %}<span class="pill ok">autorizzata</span>{% elif x.stato == 'ritirata' %}<span class="pill">ritirata</span>{% else %}<span class="pill at">in prova</span>{% endif %}{% if x.importo %} <small>{{ x.importo }} €</small>{% elif importo_base %} <small style="color:#f0a040" title="Nessun importo proprio: gioca l'importo base delle puntate">{{ importo_base }} € base</small>{% endif %}</span></span>
-<small style="display:block;margin-top:3px">vere {{ x.r.chiuse }} · <span class="{{ x.r.unita|segno }}">{{ x.r.unita|num }} u</span> &nbsp;|&nbsp; carta {{ x.carta_n|intero }} · <span class="{{ x.carta_resa|segno }}">{{ x.carta_resa|pct }}</span></small></a>
+<small style="display:block;margin-top:3px">vere {{ x.r.chiuse }} · <span class="{{ x.r.unita|segno }}">{{ x.r.unita|num }} u</span> &nbsp;|&nbsp; carta {{ x.carta_n|intero }} · <span class="{{ x.carta_resa|segno }}">{{ x.carta_resa|pct }}</span>{% if x.bt_n %} &nbsp;|&nbsp; backtest {{ x.bt_n|intero }} · <span class="{{ x.bt_resa|segno }}">{{ x.bt_resa|pct }}</span>{% endif %}</small></a>
 {% empty %}<p class="info">Nessuna strategia nel registro.</p>{% endfor %}
 <p style="margin:10px 0 0"><a class="chip" href="{{ link_ritirate }}">{% if anche_ritirate %}Nascondi le ritirate{% else %}Mostra anche le {{ ritirate }} ritirate{% endif %}</a></p>
 {% include "valuebet/pannello/_nuova_strategia.html" %}</div>
@@ -56,6 +56,17 @@
 {% else %}<p class="info">Nessuna giocata vera chiusa in questo gruppo e periodo.</p>{% endif %}</div>
 <div class="card"><h3>Sulla carta: unità giorno per giorno</h3><p class="sub">tutti gli ordini della strategia alla quota chiesta · calo massimo {{ cc.calo|num }} u</p>
 {% if graf_carta %}{{ graf_carta|safe }}{% else %}<p class="info">Nessun ordine sulla carta regolato.</p>{% endif %}</div>
+<div class="card"><h3>Backtest: prima della registrazione</h3>
+<p class="sub">la stessa condizione sugli ordini nati prima che la strategia fosse registrata ({{ info.registrata }}) · alla quota chiesta, 1 unità a ordine · <b>serve a formulare l'ipotesi, non a confermarla</b>: conta solo la prova qui sopra</p>
+{% if bc.n %}<div class="kpi">
+<div class="k"><p>Ordini nel backtest</p><b>{{ bc.n|intero }}</b><small>regolati · {{ n_prima|intero }} in tutto</small></div>
+<div class="k"><p>Resa nel backtest</p><b class="{{ bc.resa|segno }}">{{ bc.resa|pct }}</b><small>{{ bc.unita|num }} u · calo massimo {{ bc.calo|num }} u</small></div>
+<div class="k"><p>Due metà (backtest)</p><b style="font-size:16px"><span class="{{ bc.prima|segno }}">{{ bc.prima|pct }}</span> · <span class="{{ bc.seconda|segno }}">{{ bc.seconda|pct }}</span></b><small>{% if bc.prima is not None and bc.seconda is not None %}{% if bc.prima > 0 and bc.seconda > 0 or bc.prima < 0 and bc.seconda < 0 %}d'accordo{% else %}non d'accordo{% endif %}{% endif %}</small></div>
+<div class="k"><p>Backtest → prova</p><b style="font-size:16px"><span class="{{ bc.resa|segno }}">{{ bc.resa|pct }}</span> → <span class="{{ cc.resa|segno }}">{{ cc.resa|pct }}</span></b><small>{% if bc.resa is not None and cc.resa is not None %}{% if bc.resa > 0 and cc.resa > 0 or bc.resa < 0 and cc.resa < 0 %}la prova conferma il segno{% else %}la prova non conferma{% endif %}{% else %}prova ancora vuota{% endif %}</small></div>
+</div>
+{{ graf_bt|safe }}
+{% if bc.sport %}<p class="sub" style="margin-top:8px">Per sport: {% for x in bc.sport %}{{ x.nome }} {{ x.n|intero }} · <span class="{{ x.resa|segno }}">{{ x.resa|pct }}</span>{% if not forloop.last %} &nbsp;|&nbsp; {% endif %}{% endfor %}</p>{% endif %}
+{% else %}<p class="info">Nessun ordine regolato prima della registrazione (o i dati del backtest non sono ancora arrivati da casa).</p>{% endif %}</div>
 </div>
 <div class="grid g3">
 <div class="card"><h3>Campione verso il verdetto</h3><p class="sub">giocate vere</p>

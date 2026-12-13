@@ -687,10 +687,11 @@ def alias_strategie(nomi) -> dict:
     return fuori
 
 
-def ordini_del_gruppo(g: str, p: Periodo, nomi=None, ripetuti=False) -> dict:
-    """strategia -> elenco degli ordini (veri e sulla carta) del gruppo e periodo che rientrano nella sua condizione."""
+def ordini_del_gruppo(g: str, p: Periodo, nomi=None, ripetuti=False, prova=True) -> dict:
+    """strategia -> elenco degli ordini (veri e sulla carta) del gruppo e periodo che rientrano nella sua condizione.
+    `prova` False: gli ordini di prima della registrazione (backtest)."""
     modo, tipo, _ = GRUPPI[g]
-    qs = StrategiaOrdine.objects.all()
+    qs = StrategiaOrdine.objects.filter(prova=prova)
     if nomi is not None:
         qs = qs.filter(strategia__in=nomi)
     per = defaultdict(set)
@@ -724,7 +725,7 @@ def nel_gruppo(g: str, alias: dict | None = None) -> set:
     import re
     modo, tipo, _ = GRUPPI[g]
     tutto = Periodo('tutto', PERIODI['tutto'], None, None)
-    con = {k for k, v in ordini_del_gruppo(g, tutto).items() if v}
+    con = {k for k, v in ordini_del_gruppo(g, tutto).items() if v} | {k for k, v in ordini_del_gruppo(g, tutto, prova=False).items() if v}
     vere = Giocata.objects.filter(modo=modo, tipo=tipo).values_list('strategia', flat=True).distinct()
     alias = alias if alias is not None else alias_strategie(vere)
     con |= {alias.get(x, x) for x in vere if x}
@@ -751,9 +752,11 @@ def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False
     for r in righe:
         vere[alias.get(r['strategia'], r['strategia'])].append(r)
     ordini = ordini_del_gruppo(g, p, ripetuti=ripetuti)
+    prima = ordini_del_gruppo(g, p, ripetuti=ripetuti, prova=False)
     dentro = nel_gruppo(g, alias)
     if ammessi is not None:
         ordini = {k: [o for o in v if str(o[0]) in ammessi] for k, v in ordini.items()}
+        prima = {k: [o for o in v if str(o[0]) in ammessi] for k, v in prima.items()}
     pc = valutazione_pc()
     fuori = []
     for st in qs:
@@ -762,22 +765,26 @@ def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False
         oo = ordini.get(st.nome, [])
         regolati = [o for o in oo if o[4] is not None and o[3] in ('W', 'L', 'P', 'HW', 'HL')]
         u = sum(o[4] / (o[5] or 1) for o in regolati)
+        bt = [o for o in prima.get(st.nome, []) if o[4] is not None and o[3] in ('W', 'L', 'P', 'HW', 'HL')]
+        ub = sum(o[4] / (o[5] or 1) for o in bt)
         v = pc.get(st.nome) or {}
         fuori.append({'nome': st.nome, 'titolo': st.titolo or st.nome, 'stato': st.stato, 'autorizzata': bool(st.autorizzata_ms),
                       'importo': st.importo_eur,
                       'condizione': st.condizione, 'genitore': st.genitore, 'registrata': quando(st.registrata_ms),
                       'r': riepilogo(vere.get(st.nome, [])), 'ordini': len(oo), 'veri': sum(o[2] == 'reale' for o in oo),
                       'carta_n': len(regolati), 'carta_u': u, 'carta_resa': (u / len(regolati) * 100) if regolati else None,
+                      'bt_n': len(bt), 'bt_u': ub, 'bt_resa': (ub / len(bt) * 100) if bt else None,
                       'pc': v})
     fuori.sort(key=lambda x: (not x['autorizzata'], x['stato'] == 'ritirata', -(x['ordini'] + x['r']['giocate'])))
     return fuori
 
 
-def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None, ripetuti=False, tolti: list | None = None) -> list[dict]:
+def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None, ripetuti=False, tolti: list | None = None,
+                     prova=True) -> list[dict]:
     """Gli ordini (veri e sulla carta) di una strategia nel gruppo e periodo, con partita, mercato, esito sulla carta,
     tentativi e giocata. Dal più recente."""
     modo, tipo, _ = GRUPPI[g]
-    ids = set(StrategiaOrdine.objects.filter(strategia=nome).values_list('ordine', flat=True))
+    ids = set(StrategiaOrdine.objects.filter(strategia=nome, prova=prova).values_list('ordine', flat=True))
     if ammessi is not None:
         ids &= ammessi
     qs = Ordine.objects.filter(ordine__in=ids)
