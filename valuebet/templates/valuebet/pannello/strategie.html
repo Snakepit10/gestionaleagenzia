@@ -31,12 +31,16 @@
 <span class="sub">Importo</span><input class="eur" name="importo" inputmode="numeric" pattern="[0-9]*" value="{{ info.importo|default_if_none:'' }}" placeholder="{% if importo_base %}{{ importo_base }}{% else %}base{% endif %}"><span class="sub">€</span>
 <button class="btn2" type="submit">Salva</button></form></div>
 {% if not info.importo %}<p class="info" style="margin:8px 0 0;color:#f0a040">Nessun importo proprio: gioca l'importo base delle puntate{% if importo_base %}, adesso <b>{{ importo_base }} €</b>{% endif %}. Scrivi un numero e premi Salva per fissarlo.</p>{% else %}<p class="sub" style="margin:8px 0 0">Gioca <b>{{ info.importo }} €</b> a giocata.</p>{% endif %}{% endif %}
-{% if info.condizione %}<p style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:8px 0 0;word-break:break-word">{{ info.condizione }}</p>{% endif %}
-{% if info.condizione %}<details class="av" style="margin-top:6px"><summary>Modifica (crea una versione nuova)</summary>
+{% if info.filtri %}<div style="margin-top:10px"><p class="sub" style="margin:0 0 6px"><b style="color:#efefef">Filtri impostati</b>{% if info.filtri.madre %} · più quelli della madre {{ info.filtri.madre }}{% endif %}</p>
+<div class="tab"><table>{% for nome, valori in info.filtri.voci %}<tr><td class="l" style="color:#9c9c9c;width:150px">{{ nome }}</td><td class="l w">{% for v in valori %}<span class="pill at" style="display:inline-block;margin:1px 4px 1px 0">{{ v }}</span>{% endfor %}</td></tr>{% endfor %}
+{% for r in info.filtri.resto %}<tr><td class="l" style="color:#9c9c9c">Condizione in più</td><td class="l w"><span class="pill of" style="display:inline-block">{{ r }}</span></td></tr>{% endfor %}</table></div>
+{% if info.stato != 'ritirata' %}<div style="margin-top:10px"><a class="btn" href="{{ info.filtri.link }}">✏️ Modifica i filtri</a> <span class="sub">apre il Backtest con questi filtri: li cambi, vedi i numeri e salvi una versione nuova (questa resta com'è finché non la togli)</span></div>{% endif %}</div>{% endif %}
+{% if info.condizione %}<details class="av" style="margin-top:6px"><summary>Condizione scritta (per esperti)</summary>
+<p style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:8px 0 0;word-break:break-word">{{ info.condizione }}</p>
 <form method="post" action="{% url 'valuebet:strategia_nuova' %}">{% csrf_token %}
 <input type="hidden" name="versione_di" value="{{ info.nome }}"><input type="hidden" name="indietro" value="{{ request.get_full_path }}">
 <label class="f">Titolo<input name="titolo" required minlength="3" maxlength="120" value="{{ info.titolo }}" style="width:60%"></label>
-<p class="sub" style="margin:8px 0 4px">Condizione (stesse parole di sopra: s.sport, s.mercato, o.quota_chiesta, …). Più facile: scegli i filtri nel Backtest e premi «Metti in prova» con «Versione nuova di».</p>
+<p class="sub" style="margin:8px 0 4px">Condizione scritta a mano (s.sport, s.mercato, o.quota_chiesta, …). Più facile: «Modifica i filtri» qui sopra.</p>
 <textarea name="condizione" rows="3" maxlength="400" style="width:100%;background:#222;color:#efefef;border:1px solid #3a3a3a;border-radius:7px;font:12px monospace;padding:6px">{{ info.condizione }}</textarea>
 <div style="margin-top:8px"><button class="btn" type="submit" onclick="return confirm('Creare la versione nuova? La vecchia resta com\'è finché non la togli.')">Salva come versione nuova</button></div>
 </form></details>{% endif %}

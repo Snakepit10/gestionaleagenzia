@@ -57,6 +57,43 @@ NOMI_MULTI = {'servizio': 'servizio', 'strategia': 'strategia', 'sport': 'sport'
               'lega': 'lega', 'periodo': 'periodo', 'concessionario': 'concessionario', 'calo': 'dopo un calo'}
 
 
+def _filtri_strategia(info: dict, g: str) -> dict:
+    """I filtri di una strategia a parole (etichetta, valori) e il collegamento al Backtest con quei filtri già scelti,
+    per cambiarli e salvarli come versione nuova (13/12/2026)."""
+    d = conti.filtri_da_condizione(info.get('condizione'))
+    f = d['f']
+    voci = []
+    if d['modo']:
+        voci.append(('Modalità', ['Prematch' if d['modo'] == 'PM' else 'Live']))
+    if d['tipo']:
+        voci.append(('Tipo', ['singole' if d['tipo'] == 'singola' else 'multiple']))
+    for k in ('servizio', 'calo', 'sport', 'mercato', 'sharp', 'periodo', 'lega', 'concessionario'):
+        if f.get(k):
+            nomi = [grafici.servizio(v)[0] if k == 'servizio' else conti.nome_sport(v) if k == 'sport'
+                    else conti.nome_periodo(v) if k == 'periodo' else conti.CALO_NOMI.get(v, v) if k == 'calo' else v for v in f[k]]
+            if k == 'servizio' and d['servizio_implicito']:
+                nomi = [nomi[0] + ' (non nomina un servizio: conta solo BetBurger)']
+            voci.append((NOMI_MULTI[k].capitalize(), nomi))
+    def numero(v): return f'{v:g}'.replace('.', ',')
+    for lo, hi, nome, unita in (('qmin', 'qmax', 'Quota', ''), ('sb_min', 'sb_max', 'Value al segnale', '%'),
+                                ('cp_min', 'cp_max', 'Calo di Pinnacle', ' punti'), ('qs_min', 'qs_max', 'Quota sharp', '')):
+        a_, b_ = f.get(lo), f.get(hi)
+        if a_ is None and b_ is None:
+            continue
+        pezzi = []
+        if a_ is not None:
+            pezzi.append(('sopra ' if lo in d['stretti'] else 'da ') + numero(a_) + unita)
+        if b_ is not None:
+            pezzi.append(('sotto ' if hi in d['stretti'] else 'fino a ') + numero(b_) + unita)
+        voci.append((nome, [' '.join(pezzi)]))
+    resto = [conti.condizione_a_parole(x) for x in d['resto']]
+    q = [('g', conti.gruppo_di(d['modo'], d['tipo'], g)), ('p', 'tutto')]
+    q += [(k, v) for k in MULTI for v in (f.get(k) or [])]
+    q += [(k, f'{f[k]:g}') for k in NUMERI if f.get(k) is not None]
+    q += [('versione_di', info['nome'])] + ([('resto', ' AND '.join(d['resto']))] if d['resto'] else [])
+    return {'voci': voci, 'resto': resto, 'link': '/valuebet/backtest/?' + urlencode(q), 'madre': info.get('genitore')}
+
+
 def _attivi(request, f) -> list[tuple[str, str]]:
     """I filtri accesi, uno per valore, ognuno con il collegamento che toglie SOLO quel valore."""
     def senza(chiave, valore=None):
@@ -322,6 +359,8 @@ def strategie(request):
                          colore=grafici.servizio(o['servizio'])[1], esito_nome=conti.ESITI.get(o['esito_carta'], 'in attesa'))
                     for o in ordini][:quante]
         info = next((x for x in elenco if x['nome'] == scelta), None)
+        if info and info.get('condizione'):
+            info['filtri'] = _filtri_strategia(info, g)
         # l'ultimo comando su questa strategia, se non è andato a buon fine: deve vedersi, con il motivo
         ultimo = next((k for k in Comando.objects.filter(tipo__in=['autorizza', 'togli', 'strategia_importo'],
                                                          valore__startswith=scelta)[:20]
@@ -373,6 +412,12 @@ def backtest(request):
         'm2': _matrice(request, ordini, conti.DIM_CARTA, 'sport', 'quota', pr='r2', pc='c2'),
     }
     ctx['cond_prova'], ctx['cond_errore'] = conti.condizione_da_filtri(g, f)
+    # arrivati da «Modifica i filtri» di una strategia: la versione nuova e le sue condizioni che non sono filtri
+    ctx['modifica'] = conti.Strategia.objects.filter(nome=request.GET.get('versione_di', '')).first()
+    ctx['resto'] = ' '.join(request.GET.get('resto', '').split())[:conti.CONDIZIONE_MASSIMA]
+    ctx['resto_parole'] = conti.condizione_a_parole(ctx['resto']) if ctx['resto'] else ''
+    if ctx['resto'] and ctx['cond_prova']:
+        ctx['cond_prova'] += ' AND ' + ctx['resto']
     ctx['q_attuale'] = request.GET.urlencode()
     ctx['del_gruppo'] = sorted(conti.Strategia.objects.filter(nome__in=conti.nel_gruppo(g)).exclude(stato='ritirata')
                                .values_list('nome', 'titolo'))
@@ -393,6 +438,11 @@ def strategia_nuova(request):
     if 'q' in request.POST:
         q = QueryDict(request.POST['q'])
         condizione, errore = conti.condizione_da_filtri(conti.gruppo(q.get('g')), _filtri_di(q))
+        resto = ' '.join(request.POST.get('resto', '').split())
+        if condizione and resto:            # condizioni della strategia di partenza che non sono filtri del pannello
+            condizione = f'{condizione} AND {resto}'
+            if len(condizione) > conti.CONDIZIONE_MASSIMA:
+                condizione, errore = None, f'condizione troppo lunga ({len(condizione)} caratteri su {conti.CONDIZIONE_MASSIMA})'
     else:
         condizione, errore = ' '.join(request.POST.get('condizione', '').split()), None
     if errore:

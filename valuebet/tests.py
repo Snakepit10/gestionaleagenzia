@@ -278,6 +278,35 @@ class Pannello(TestCase):
         self.assertIn('Ordini (0)', html)                     # la prova resta vuota
         self.assertIn('prova ancora vuota', html)
 
+    def test_filtri_della_strategia_a_parole_e_modifica(self):
+        """13/12/2026: cliccando una strategia si vedono i suoi filtri; «Modifica i filtri» apre il Backtest già impostato
+        e la versione nuova tiene anche le condizioni che non sono filtri."""
+        import json as _j
+        from urllib.parse import unquote
+        from .models import Comando, Strategia
+        Strategia.objects.create(nome='ag-calo', titolo='Calo forte', condizione="s.modo = 'PM' AND s.tipo = 'singola' AND "
+                                 "s.servizio IN ('cali', 'ascolto') AND s.sport = 'CAL' AND s.calo_pct >= 10 AND s.limite_pin < 500")
+        html = self.client.get('/valuebet/strategie/?g=pm-s&p=tutto&s=ag-calo').content.decode()
+        self.assertIn('Filtri impostati', html)
+        for t in ('Prematch', 'singole', 'Calcio', 'da 10 punti', 'limite Pinnacle al segnale &lt; 500', 'Modifica i filtri'):
+            self.assertIn(t, html)
+        import re
+        link = unquote(re.search(r'href="(/valuebet/backtest/\?[^"]*versione_di[^"]*)"', html).group(1).replace('&amp;', '&'))
+        self.assertIn('versione_di=ag-calo', link)
+        self.assertIn('sport=CAL', link)
+        self.assertIn('cp_min=10', link)
+        bt = self.client.get(link).content.decode()
+        self.assertIn('Stai modificando', bt)
+        self.assertIn('Calo forte v2', bt)
+        q = link.split('?', 1)[1].replace('sport=CAL', 'sport=BAS')
+        self.client.post('/valuebet/strategie/nuova/', {'q': q, 'titolo': 'Calo forte basket', 'versione_di': 'ag-calo',
+                                                        'resto': 's.limite_pin < 500'})
+        v = _j.loads(Comando.objects.order_by('-pk').first().valore)
+        self.assertEqual(v['versione_di'], 'ag-calo')
+        self.assertIn("s.sport IN ('BAS')", v['condizione'])
+        self.assertIn('s.calo_pct >= 10', v['condizione'])
+        self.assertTrue(v['condizione'].endswith('AND s.limite_pin < 500'))
+
     def test_strategie_solo_della_categoria(self):
         from .models import Strategia
         Strategia.objects.create(nome='ag-solo-pm', titolo='Solo prematch', condizione="s.modo = 'PM'")

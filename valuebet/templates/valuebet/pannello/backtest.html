@@ -6,7 +6,10 @@
 <p class="info" style="margin:0 0 14px">{% if ripetuti %}Mostrati anche gli ordini ripetuti nella stessa direzione su linee diverse (Over 164,5, Over 165,5…): vincono e perdono insieme e gonfiano i numeri. <a href="{{ link_rip }}">Tienine uno solo</a>{% else %}Un solo ordine per partita, mercato e direzione, il primo: ordini ripetuti su altre linee tolti: {{ tolti|intero }}. Il lato opposto resta. <a href="{{ link_rip }}">Mostrali</a>{% endif %}</p>
 <div class="grid gl">
 <div class="col" style="gap:0">
-<form class="card" method="get"><h3>Filtri noti al segnale</h3><p class="sub">entrano nella condizione della strategia · si possono scegliere più valori; nessuno = tutti</p>
+{% if modifica %}<div class="card" style="margin-bottom:14px;border-color:#338ced"><h3>✏️ Stai modificando «{{ modifica.titolo|default:modifica.nome }}»</h3>
+<p class="sub">Qui sotto ci sono i suoi filtri. Cambiali, premi Calcola per vedere i numeri sul passato, poi «Crea strategia»: nasce una versione nuova, la vecchia resta com'è finché non la togli.</p>
+{% if resto_parole %}<p class="sub" style="margin:6px 0 0">Resta anche la condizione in più: <span class="pill of">{{ resto_parole }}</span> <small>(il backtest qui non ne tiene conto)</small></p>{% endif %}</div>{% endif %}
+<form class="card" method="get"><h3>Filtri noti al segnale</h3>{% if modifica %}<input type="hidden" name="versione_di" value="{{ modifica.nome }}">{% endif %}{% if resto %}<input type="hidden" name="resto" value="{{ resto }}">{% endif %}<p class="sub">entrano nella condizione della strategia · si possono scegliere più valori; nessuno = tutti</p>
 <input type="hidden" name="g" value="{{ g }}">{% if request.GET.p %}<input type="hidden" name="p" value="{{ request.GET.p }}">{% endif %}
 {% if periodo.da %}<input type="hidden" name="da" value="{{ periodo.da }}">{% endif %}{% if periodo.a %}<input type="hidden" name="a" value="{{ periodo.a }}">{% endif %}
 {% include "valuebet/pannello/_filtri_segnale.html" %}

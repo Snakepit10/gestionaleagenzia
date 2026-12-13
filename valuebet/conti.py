@@ -820,3 +820,104 @@ def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None, 
         if tolti is not None:
             tolti.append(n)
     return fuori
+
+
+# ---------------------------------------------------------------- dalla condizione scritta ai filtri (13/12/2026)
+# Il titolare: «quando clicco su una strategia devi dirmi quali filtri ci sono impostati; vedo le condizioni scritte a
+# caratteri, rendiamolo più user friendly». È il contrario di `condizione_da_filtri`: ciò che non è un filtro del pannello
+# resta come «condizione in più», scritta a parole, e passa intatta alla versione nuova.
+NOMI_COLONNE = {
+    's.limite_pin': 'limite Pinnacle al segnale', 's.pin_limite': 'limite Pinnacle (sito)', 'o.caldo': 'momento caldo',
+    's.quota_gb': 'quota Goldbet', 'o.quota_chiesta': 'quota', 's.pct_surebet': 'value al segnale %', 's.calo_pct': 'calo Pinnacle (punti)',
+    's.quota_sharp': 'quota sharp', 's.calo_prob': 'calo Pinnacle (punti)', 'o.dall_punto_ms': 'ms dall\'ultimo punto',
+    'o.punteggio_ml': 'punteggio ML', 'o.punteggio_valore': 'punteggio valore', 'o.punteggio_scende': 'punteggio «scende»',
+    'o.var_sharp': 'movimento dello sharp', 'o.caso': 'numero a caso', 's.edge': 'edge', 's.modo': 'modalità', 's.tipo': 'tipo',
+    's.servizio': 'servizio', 's.sport': 'sport', 's.sharp': 'sharp', 's.lega': 'lega', 's.mercato': 'mercato', 's.periodo': 'periodo',
+}
+_INTERVALLI = {'o.quota_chiesta': ('qmin', 'qmax'), 's.quota_gb': ('qmin', 'qmax'), 's.pct_surebet': ('sb_min', 'sb_max'),
+               's.quota_sharp': ('qs_min', 'qs_max'), 's.calo_pct': ('cp_min', 'cp_max'), 's.calo_prob': ('cp_min', 'cp_max')}
+
+
+def _parti_and(cond: str) -> list[str]:
+    """La condizione divisa sugli AND di primo livello (fuori da parentesi e virgolette)."""
+    parti, prof, dentro, inizio, i, su = [], 0, False, 0, 0, cond.upper()
+    while i < len(cond):
+        c = cond[i]
+        if c == "'":
+            dentro = not dentro
+        elif not dentro and c == '(':
+            prof += 1
+        elif not dentro and c == ')':
+            prof -= 1
+        elif not dentro and prof == 0 and su.startswith(' AND ', i):
+            parti.append(cond[inizio:i].strip())
+            inizio = i = i + 5
+            continue
+        i += 1
+    parti.append(cond[inizio:].strip())
+    return [p for p in parti if p]
+
+
+def _valori(testo: str) -> list[str]:
+    import re
+    return re.findall(r"'([^']*)'", testo) or [x.strip() for x in testo.strip('() ').split(',') if x.strip()]
+
+
+def condizione_a_parole(testo: str) -> str:
+    import re
+    out = testo
+    for col, nome in sorted(NOMI_COLONNE.items(), key=lambda x: -len(x[0])):
+        out = out.replace(col, nome)
+    out = re.sub(r'\bAND\b', 'e', re.sub(r'\bOR\b', 'oppure', out))
+    return out.replace('>=', '≥').replace('<=', '≤').replace("'", '')
+
+
+def filtri_da_condizione(cond: str | None) -> dict:
+    """{'f': filtri del pannello, 'modo', 'tipo', 'resto': [condizioni non traducibili], 'servizio_implicito': bool,
+    'stretti': [filtri con < o > invece di ≤ ≥]}."""
+    import re
+    f = {k: [] for k in ('servizio', 'sport', 'mercato', 'sharp', 'lega', 'periodo', 'concessionario', 'calo')}
+    fuori = {'f': f, 'modo': None, 'tipo': None, 'resto': [], 'servizio_implicito': False, 'stretti': []}
+    for p in _parti_and(cond or ''):
+        m = re.fullmatch(r"s\.(modo|tipo)\s*=\s*'(\w+)'", p)
+        if m:
+            fuori[m.group(1)] = m.group(2)
+            continue
+        m = re.fullmatch(r"s\.(servizio|sport|sharp|lega|concessionario|calo)\s*(=|IN)\s*(.+)", p, re.I)
+        if m:
+            f[m.group(1)] += [str(int(float(v))) if m.group(1) == 'calo' else v for v in _valori(m.group(3))]
+            continue
+        m = re.fullmatch(r"([so]\.\w+)\s*(>=|<=|>|<)\s*(-?[\d.]+)", p)
+        if m and m.group(1) in _INTERVALLI:
+            lo, hi = _INTERVALLI[m.group(1)]
+            k = lo if m.group(2).startswith('>') else hi
+            if f.get(k) is None:
+                f[k] = float(m.group(3))
+                if len(m.group(2)) == 1:
+                    fuori['stretti'].append(k)
+                continue
+        pezzi = re.findall(r"s\.mercato\s+(=|LIKE)\s+'([^']+)'", p)
+        if pezzi and re.fullmatch(r"\(?\s*s\.mercato\s+(=|LIKE)\s+'[^']+'(\s+OR\s+s\.mercato\s+(=|LIKE)\s+'[^']+')*\s*\)?", p, re.I):
+            f['mercato'] += sorted({nome_mercato(v.rstrip('%').rstrip('-').rstrip('·') + ('-x' if v.endswith('-%') else '')
+                                                 if not v.endswith('·%') else v.rstrip('%')) for _, v in pezzi})
+            continue
+        per = re.findall(r"s\.periodo\s*(=|>=)\s*(-?\d+)", p)
+        if per and re.fullmatch(r"\(?\s*s\.periodo\s*(=|>=)\s*-?\d+(\s+OR\s+s\.periodo\s*(=|>=)\s*-?\d+)*\s*\)?", p, re.I):
+            f['periodo'] += ['game' if op == '>=' else str(int(v)) for op, v in per]
+            continue
+        fuori['resto'].append(p)
+    for k in ('qmin', 'qmax', 'sb_min', 'sb_max', 'qs_min', 'qs_max', 'cp_min', 'cp_max'):
+        f.setdefault(k, None)
+    if not f['servizio']:           # regola del nodo: una strategia che non nomina un servizio conta solo BetBurger
+        f['servizio'] = ['betburger']
+        fuori['servizio_implicito'] = True
+    return fuori
+
+
+def gruppo_di(modo: str | None, tipo: str | None, base: str) -> str:
+    """Il gruppo del pannello per modalità e tipo della condizione; quello che manca si prende dal gruppo aperto."""
+    bm, bt, _ = GRUPPI[base]
+    for k, (m, t, _) in GRUPPI.items():
+        if m == (modo or bm) and t == (tipo or bt):
+            return k
+    return base
