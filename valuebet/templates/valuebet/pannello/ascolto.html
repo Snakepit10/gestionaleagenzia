@@ -54,7 +54,8 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
   const giroTesto = (g, c) => {
     const n = g.partite_nel_giro || 0, lette = Math.max(0, n - (g.da_leggere ?? n));
     const fine = g.giro_iniziato_ms && g.ultimo_giro_s ? Math.max(0, Math.round(g.ultimo_giro_s - (Date.now() - g.giro_iniziato_ms) / 1000)) : null;
-    return [`<b>${n}</b> partite monitorate`, `giro ${(g.giri || 0) + 1}: lette ${lette}/${n}`,
+    return [`<b>${n}</b> partite monitorate (massimo ${g.massimo_partite ?? "–"}, giro entro ${g.giro_massimo_s ?? 30} s)`,
+      ...(g.oltre_la_finestra ? [`${g.oltre_la_finestra} prese oltre le prossime 3 ore`] : []), `giro ${(g.giri || 0) + 1}: lette ${lette}/${n}`,
       fine == null ? "durata del giro non ancora misurata" : `si conclude tra ~${fine} s (ultimo giro ${g.ultimo_giro_s} s)`,
       `${c.su_goldbet || 0} trovate su Goldbet`, `${c.non_su_goldbet || 0} scartate perché non su Goldbet`];
   };
