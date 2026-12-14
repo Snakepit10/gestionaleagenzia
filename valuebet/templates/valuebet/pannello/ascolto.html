@@ -150,7 +150,8 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       <div class="sel">${t(x.selezione)}</div>
       <div class="${x.vicina ? "vic" : "t"}">${x.vicina ? "linea più vicina al calo di " + t(x.calo) : "calo: " + t(x.calo)}</div>
       <div class="big ${ed > 0 ? "" : "giu"}">${pc(ed)} <small>value</small></div>
-      <div class="pin">Pinnacle ${q(x.prima)} → <b>${q(x.dopo)}</b> <small>+${pt(x).toFixed(1)} pt</small></div>
+      ${x.prima && x.dopo ? `<div class="pin">Pinnacle ${q(x.prima)} → <b>${q(x.dopo)}</b> <small>+${pt(x).toFixed(1)} pt</small></div>`
+        : `<div class="t">Pinnacle senza calo · ${t(x.fonte || "")}</div>`}
       <div class="gr"><span>Limite<b>${lim(x.limite)}</b></span><span>NVP<b>${q(x.nvp)}</b></span><span>Goldbet<b>${q(x.goldbet)}</b></span>
         <span>Carrello<b>${x.carrello_stato === "sospesa" ? "sosp." : q(x.carrello)}</b><i>${x.carrello_ms ? dur(sec(x.carrello_ms)) + " fa" : "in attesa"}</i></span>
         <span>Controlli<b>${x.controlli || 0}</b></span></div>
