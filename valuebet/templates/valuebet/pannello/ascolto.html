@@ -106,6 +106,26 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     if (x.nvp_al_via && x.nvp && x.nvp > x.nvp_al_via + 1e-9) return riga("Pinnacle", x.nvp_al_via, x.nvp);
     return `<span class="vb-tenue">non chiaro</span>`;
   };
+  // 15/12/2026, il titolare: «non riesco a controllare lo storico perché ad ogni aggiornamento della pagina mi sposta
+  // la lettura»: prima di ridisegnare si ricorda l'elemento in cima allo schermo e le partite aperte; dopo si rimette
+  // lo stesso elemento allo stesso punto e si riaprono le partite.
+  const vbPrima = () => {
+    const aperte = [...document.querySelectorAll("details[data-k][open]")].map((e) => e.dataset.k);
+    let ancora = null;
+    for (const e of document.querySelectorAll("[data-k], [id]")) {
+      const r = e.getBoundingClientRect();
+      if (r.height && r.bottom > 0) { if (!ancora || r.top >= 0 && r.top < ancora.top || ancora.top < 0 && r.top > ancora.top && r.top <= 0) ancora = {k: e.dataset.k ? "k:" + e.dataset.k : "#" + e.id, top: r.top}; }
+      if (ancora && ancora.top >= 0 && ancora.top < 40) break;
+    }
+    return {aperte, ancora, y: window.scrollY};
+  };
+  const vbDopo = (s) => {
+    if (!s) return;
+    s.aperte.forEach((k) => { const e = document.querySelector(`details[data-k="${CSS.escape(k)}"]`); if (e) e.open = true; });
+    if (s.y < 5 || !s.ancora) return;
+    const e = s.ancora.k.startsWith("#") ? document.getElementById(s.ancora.k.slice(1)) : document.querySelector(`[data-k="${CSS.escape(s.ancora.k.slice(2))}"]`);
+    if (e) window.scrollBy(0, e.getBoundingClientRect().top - s.ancora.top);
+  };
   const vbPosto = (x) => x.posto === "mossa" ? `<span class="vb-pill mossa">mossa${x.punteggio != null ? " · " + Number(x.punteggio).toFixed(1) : ""}</span>`
     : `<span class="vb-pill">rotazione</span>`;
   const vbListaPartite = (gp) => {
@@ -115,7 +135,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       const pr = (x.principali || []).map((p) => `${p.chi} <b>${vbQ(p.quota)}</b>`).join(" · ");
       const tutte = x.tutte || [];
       const agg = (x.aggiornamenti || []);
-      return `<details class="vb-partita"><summary>
+      return `<details class="vb-partita" data-k="p${x.numero}"><summary>
         <span class="vb-nome">${({Football: "⚽", Basketball: "🏀", Tennis: "🎾"})[x.sport] || ""} ${t(x.partita)}</span>
         <span class="vb-tenue">${t(x.lega)} · tra ${vbDur(Math.round((x.inizio_ms - Date.now()) / 1000))}</span>
         ${vbPosto(x)}<span class="vb-tenue">${pr}</span>
@@ -157,7 +177,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const med = durate.length ? durate[Math.floor(durate.length / 2)] : null;
     el.innerHTML = finite.length ? `<div class="piccolo" style="margin:0 0 8px">${finite.length} value finite · durata mediana ${du(med)}</div>
       <div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num">NVP al via</th><th class="num">Value al via</th><th>Variazione di probabilità</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
-      ${finite.map((x) => `<tr><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
+      ${finite.map((x) => `<tr data-k="s${x.trovata_ms}-${x.si}-${x.finita_ms}"><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
         <td class="num">${qq(x.goldbet)}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td><td class="piccolo">${vbProb(x)}</td><td>${vbChiusa(x)}</td>
         <td class="num"><b>${du(x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000))}</b></td><td class="num">${x.controlli || 0}</td><td class="piccolo">${vbMosseBreve(x)}</td><td class="piccolo">${t(x.motivo)}</td></tr>`).join("")}
       </table></div>` : '<div class="vuoto">Nessuna value finita finora.</div>';
@@ -245,7 +265,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       if (r.ok) { ultimo = await r.json(); }
       else if (!ultimo) { const e = await r.json().catch(() => ({})); document.getElementById("stato").innerHTML = `<span class="tag ve">${t(e.errore || "dati non disponibili")}</span>`; }
     } catch (e) { /* rete assente: si riprova */ }
-    if (ultimo) mostra(ultimo);
+    if (ultimo) { const st = vbPrima(); mostra(ultimo); vbDopo(st); }
   }
   leggi(); setInterval(leggi, 10000);
 })();
