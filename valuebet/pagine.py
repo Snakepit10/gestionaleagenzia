@@ -18,7 +18,7 @@ from . import mappatura as mappa
 from .models import Accesso, Comando, Istantanea, Macchina, Ritmo, Saldo, SecondoFattore, Strategia
 from .views import BLOCCO, ERRORI_MASSIMI, _indirizzo, protetta
 
-SEZIONI = [('giocate', 'Giocate'), ('strategie', 'Strategie'), ('backtest', 'Backtest'), ('comandi', 'Comandi'), ('mappatura', 'Mappatura'), ('sistema', 'Sistema')]
+SEZIONI = [('ascolto', 'Ascolto'), ('giocate', 'Giocate'), ('strategie', 'Strategie'), ('backtest', 'Backtest'), ('comandi', 'Comandi'), ('mappatura', 'Mappatura'), ('sistema', 'Sistema')]
 TENUTI = ('g', 'p', 'da', 'a')
 
 
@@ -670,3 +670,13 @@ def mappatura(request):
         'pag_dopo': _link(request, pag=pagina + 1) if pagina * per_pagina < dati['totale'] else '',
     }
     return render(request, 'valuebet/pannello/mappatura.html', ctx)
+
+
+@protetta
+@require_GET
+def ascolto(request):
+    """Ascolto di Pinnacle (14/12/2026, il titolare: «la schermata http://127.0.0.1:8790/ mettila sul web… per ora mi
+    interessa solo l'ascolto di Pinnacle senza EV e cali»): value ancora giocabili, cali più forti e partite del giro dei
+    cloni, dall'istantanea «ascolto» che il PC di casa manda ogni 10 s. La pagina si aggiorna da sola."""
+    g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET)
+    return render(request, 'valuebet/pannello/ascolto.html', _base(request, 'ascolto', g, p, periodi=False))

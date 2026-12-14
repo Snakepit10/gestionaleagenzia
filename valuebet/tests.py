@@ -691,3 +691,21 @@ class Mappatura(TestCase):
         self.client.post('/valuebet/mappatura/', {'id': serie_a.pk, 'azione': 'riapri'})
         self.assertNotIn('Italy - Serie A', [x['pinnacle'] for x in self.casa()['leghe']])
         self.assertContains(self.client.get('/valuebet/mappatura/?t=squadre&f=tutte'), 'Inter Milano')
+
+
+class AscoltoPinnacle(TestCase):
+    """Pagina dell'ascolto di Pinnacle (14/12/2026): solo dall'istantanea «ascolto» mandata dal PC di casa."""
+
+    def test_pagina_e_dati_solo_col_login(self):
+        self.assertEqual(self.client.get('/valuebet/ascolto/').status_code, 302)
+        User.objects.create_superuser('capo', 'c@example.com', 'pw-lunga-123')
+        self.client.login(username='capo', password='pw-lunga-123')
+        r = self.client.get('/valuebet/ascolto/')
+        self.assertContains(r, 'Ascolto Pinnacle')
+        self.assertContains(r, '/valuebet/dati/ascolto/')
+        self.assertEqual(self.client.get('/valuebet/dati/ascolto/').status_code, 503)
+        corpo = json.dumps({'value_vive': [], 'cali': [], 'partite': []}).encode()
+        Istantanea.objects.create(nome='ascolto', dati=gzip.compress(corpo), byte=len(corpo), creata_ms=1)
+        r = self.client.get('/valuebet/dati/ascolto/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(json.loads(gzip.decompress(r.content)), {'value_vive': [], 'cali': [], 'partite': []})

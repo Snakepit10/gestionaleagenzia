@@ -1,0 +1,146 @@
+{% extends "valuebet/pannello/base.html" %}
+{% block titolo %}Ascolto Pinnacle{% endblock %}
+{% block corpo %}<style>
+.as-stato{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.as-stato .tag{white-space:normal}
+.carte,.pa,.ca{max-width:100%}
+.as-h{font-size:15px;font-weight:600;margin:18px 0 8px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.as-h small{font-size:12px;color:#9c9c9c;font-weight:400}
+.carte{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.ca{background:#1a1a1a;border:1px solid #262626;border-radius:12px;padding:12px;min-width:0}
+.ca.si{border-color:#2e9e5b;background:#14231a}.ca.fin{opacity:.72}
+.ca .t{font-size:11.5px;color:#9c9c9c}.ca .n{font-weight:700;font-size:15px;margin-top:3px}
+.ca .sel{font-weight:600;margin-top:6px}.ca .vic{font-size:11.5px;color:#e0b84a}
+.ca .big{font-size:22px;font-weight:800;margin:4px 0;color:#4cd07d}.ca .big.giu{color:#ff7b7b}.ca .big small{font-size:12px;color:#9c9c9c;font-weight:400}
+.ca .pin{font-size:13px}.ca .pin small{color:#9c9c9c}
+.gr{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:8px;text-align:center}
+.gr span{font-size:10.5px;color:#9c9c9c}.gr b{display:block;font-size:14px;color:#efefef;font-variant-numeric:tabular-nums}
+.gr i{display:block;font-size:10px;font-style:normal;color:#878787}.gr b.pos{color:#4cd07d}.gr b.neg{color:#ff7b7b}
+.ca .mot{font-size:11.5px;color:#e0b84a;margin-top:6px}
+.vuoto{font-size:13px;color:#878787;background:#1a1a1a;border:1px dashed #333;border-radius:10px;padding:12px}
+.pa{background:#1a1a1a;border:1px solid #262626;border-radius:12px;margin-bottom:10px;overflow:hidden}
+.pa .testa{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #262626}
+.pa .testa b{font-size:14px}.pa .testa small{display:block;font-size:11.5px;color:#9c9c9c}
+.ri{display:grid;grid-template-columns:52px minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.9fr);gap:6px;padding:8px 12px;border-bottom:1px solid #222;font-size:12.5px;align-items:center;font-variant-numeric:tabular-nums}
+.ri:last-child{border-bottom:0}.ri.calo{background:#1c1c14}.ri.val{background:#14231a}
+.ri .o{font-size:11px;color:#878787}.ri .s small{display:block;font-size:11px;color:#9c9c9c}
+.ri .c{text-align:right}.ri .c small{display:block;font-size:10.5px;color:#878787}
+.ri.th{font-size:11px;color:#878787;padding-top:6px;padding-bottom:6px}
+.tag{font-size:11px;padding:2px 8px;border-radius:10px;background:#2a2a2a;color:#bdbdbd;white-space:nowrap}
+.tag.fr{background:#123522;color:#5fd38d}.tag.me{background:#2a2410;color:#e0b84a}.tag.ve{background:#3a1414;color:#ff8f8f}
+details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color:#79b8ff;padding:6px 0}
+@media (max-width:820px){.ri{grid-template-columns:44px minmax(0,1.5fr) minmax(0,1fr) minmax(0,.9fr)}.ri .x{display:none}.gr b{font-size:13px}}
+</style>
+<div class="bar"><h1>Ascolto Pinnacle</h1><span class="info">quote dei cloni di Pinnacle contro Goldbet · si aggiorna da sola ogni 10 s</span></div>
+<div class="as-stato" id="stato"><span class="tag">in attesa dei dati da casa…</span></div>
+<div class="as-h" id="h-vive">Value ancora giocabili</div><div id="vive"></div>
+<div class="as-h" id="h-cali">Cali più forti</div><div id="cali"></div>
+<div class="as-h" id="h-part">Partite del giro dei cloni</div><div id="partite"></div>
+<script>
+(function () {
+  const t = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+  const q = (v) => v == null ? "–" : (+v).toFixed(v >= 10 ? 2 : 3).replace(/0$/, "");
+  const pc = (v) => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(1) + "%";
+  const lim = (v) => v == null ? "–" : Math.round(v).toLocaleString("it-IT");
+  let adesso = Date.now();
+  const sec = (ms) => ms == null ? null : Math.max(0, Math.round((adesso - ms) / 1000));
+  const dur = (s) => s == null ? "–" : s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+  const ora = (ms) => new Date(ms).toLocaleTimeString("it-IT", {hour: "2-digit", minute: "2-digit"});
+  const pt = (x) => (1 / x.dopo - 1 / x.prima) * 100;
+  const via = (ms) => ms > adesso ? "inizia tra " + dur(Math.round((ms - adesso) / 1000)) : "iniziata da " + dur(sec(ms));
+  const eta = (ms) => { const s = sec(ms); return `<span class="tag ${s == null ? "" : s <= 45 ? "fr" : s <= 120 ? "me" : "ve"}">${dur(s)}</span>`; };
+  const valore = (base, nvp) => base != null && nvp ? base / nvp - 1 : null;
+
+  function cartaValue(x, finita) {
+    const base = x.carrello != null ? x.carrello : x.goldbet, ed = valore(base, x.nvp);
+    return `<div class="ca ${finita ? "fin" : ed > 0 ? "si" : ""}">
+      <div class="t">${finita ? "finita " + dur(sec(x.finita_ms)) + " fa · durata " + dur(Math.round((x.finita_ms - x.trovata_ms) / 1000))
+        : "trovata " + dur(sec(x.trovata_ms)) + " fa"} · ${via(x.inizio_ms)}</div>
+      <div class="n">${t(x.partita)}</div><div class="t">${t(x.lega)}</div>
+      <div class="sel">${t(x.selezione)}</div>
+      <div class="${x.vicina ? "vic" : "t"}">${x.vicina ? "linea più vicina al calo di " + t(x.calo) : "calo: " + t(x.calo)}</div>
+      <div class="big ${ed > 0 ? "" : "giu"}">${pc(ed)} <small>value</small></div>
+      <div class="pin">Pinnacle ${q(x.prima)} → <b>${q(x.dopo)}</b> <small>+${pt(x).toFixed(1)} pt</small></div>
+      <div class="gr"><span>Limite<b>${lim(x.limite)}</b></span><span>NVP<b>${q(x.nvp)}</b></span><span>Goldbet<b>${q(x.goldbet)}</b></span>
+        <span>Carrello<b>${x.carrello_stato === "sospesa" ? "sosp." : q(x.carrello)}</b><i>${x.carrello_ms ? dur(sec(x.carrello_ms)) + " fa" : "in attesa"}</i></span>
+        <span>Controlli<b>${x.controlli || 0}</b></span></div>
+      ${finita ? `<div class="mot">${t(x.motivo)}</div>` : ""}</div>`;
+  }
+
+  function cartaCalo(x) {
+    const car = x.carrello, base = car && car.quota ? car.quota : x.goldbet, ed = valore(base, x.nvp);
+    return `<div class="ca ${ed > 0 ? "si" : ""}">
+      <div class="t">${ora(x.t_ms)} · ${dur(sec(x.t_ms))} fa · ${via(x.inizio_ms)}</div>
+      <div class="n">${t(x.partita)}</div><div class="t">${t(x.lega)}</div>
+      <div class="sel">${t(x.selezione || x.cosa)}</div>
+      ${x.vicina ? `<div class="vic">confrontata con ${t(x.vicina)} (linea più vicina su Goldbet)</div>` : ""}
+      <div class="big">+${pt(x).toFixed(1)} pt <small>probabilità implicita</small></div>
+      <div class="pin">Pinnacle ${q(x.prima)} → <b>${q(x.dopo)}</b> <small>${(100 / x.prima).toFixed(1)}% → ${(100 / x.dopo).toFixed(1)}%</small></div>
+      <div class="gr"><span>Limite<b>${lim(x.limite)}</b></span><span>NVP<b>${q(x.nvp)}</b></span><span>Goldbet<b>${q(x.goldbet)}</b></span>
+        <span>Carrello<b>${!car ? "–" : car.stato === "sospesa" ? "sosp." : q(car.quota)}</b><i>${car ? dur(car.eta_s) + " fa" : ""}</i></span>
+        <span>Value<b class="${ed > 0 ? "pos" : ed != null ? "neg" : ""}">${pc(ed)}</b></span></div>
+      ${x.goldbet == null ? `<div class="mot">${t(x.esito)}</div>` : ""}</div>`;
+  }
+
+  function riga(a) {
+    const nvp = a.vicina ? a.nvp_gb : a.nvp, car = a.carrello, base = car && car.quota ? car.quota : a.goldbet, ed = valore(base, nvp);
+    const p = pt(a), calo = a.esito != null;
+    return `<div class="ri ${a.esito === "value" ? "val" : calo ? "calo" : ""}">
+      <div class="o">${ora(a.t_ms)}<br>${dur(sec(a.t_ms))}</div>
+      <div class="s">${calo ? "<b>" + t(a.cosa) + "</b>" : t(a.cosa)}${a.vicina ? `<small>con ${t(a.vicina)}</small>` : ""}</div>
+      <div class="c">${q(a.prima)} → <b>${q(a.dopo)}</b><small>${p >= 0 ? "+" : "−"}${Math.abs(p).toFixed(1)} pt · lim ${lim(a.vicina ? a.limite_gb : a.limite)}</small></div>
+      <div class="c x">NVP <b>${q(nvp)}</b><small>GB ${q(a.goldbet)}${car ? " · carr. " + (car.stato === "sospesa" ? "sosp." : q(car.quota)) : ""}</small></div>
+      <div class="c">${ed != null ? `<b class="${ed > 0 ? "pos" : "neg"}">${pc(ed)}</b>` : `<small>${calo ? t(a.esito === "linea non quotata da Goldbet" ? "non su Goldbet" : a.esito) : ""}</small>`}</div>
+    </div>`;
+  }
+
+  function mostra(d) {
+    adesso = Date.now();
+    const g = d.giro || {}, c = d.conti || {}, b = d.bot || {}, vecchi = sec(d.creato_ms);
+    document.getElementById("stato").innerHTML = [
+      `<span class="tag ${vecchi <= 30 ? "fr" : vecchi <= 120 ? "me" : "ve"}">dati di ${dur(vecchi)} fa</span>`,
+      `<span class="tag">giro ${g.giri || 0} · ${g.ultimo_giro_s ?? "–"} s</span>`,
+      `<span class="tag">Goldbet ${t(b.goldbet || "–")}</span>`,
+      `<span class="tag">cali ${c.ps3838_cali ?? 0} · confronti ${c.ps3838_confronti ?? 0} · value ${c.ps3838_value ?? 0}</span>`,
+      `<span class="tag ${g.rifiutate ? "ve" : ""}">rifiuti ${g.rifiutate || 0}</span>`].join("");
+
+    const vive = (d.value_vive || []).slice().sort((a, b) => b.trovata_ms - a.trovata_ms), finite = d.value_finite || [];
+    document.getElementById("h-vive").innerHTML = `Value ancora giocabili <small>${vive.length} · ricontrollate nel carrello ogni 6 s finché la quota resta sopra la NVP</small>`;
+    document.getElementById("vive").innerHTML = (vive.length ? `<div class="carte">${vive.map((x) => cartaValue(x, false)).join("")}</div>`
+      : '<div class="vuoto">Nessuna value giocabile in questo momento.</div>')
+      + (finite.length ? `<details class="al"><summary>Value finite: ${finite.length} (quanto sono durate e perché)</summary>
+          <div class="carte">${finite.map((x) => cartaValue(x, true)).join("")}</div></details>` : "");
+
+    const per = {};
+    (d.cali || []).filter((x) => x.dopo < x.prima && x.inizio_ms > adesso).forEach((x) => { const k = x.numero || x.partita; if (!per[k] || pt(x) > pt(per[k])) per[k] = x; });
+    const forti = Object.values(per).sort((a, b) => pt(b) - pt(a)).slice(0, 5);
+    document.getElementById("h-cali").innerHTML = `Cali più forti <small>ultima mezz'ora · partite non iniziate · una carta per partita</small>`;
+    document.getElementById("cali").innerHTML = forti.length ? `<div class="carte">${forti.map(cartaCalo).join("")}</div>`
+      : '<div class="vuoto">Nessun calo nell\'ultima mezz\'ora.</div>';
+
+    const gp = d.partite || [], con = gp.filter((x) => (x.aggiornamenti || []).length), senza = gp.filter((x) => !(x.aggiornamenti || []).length);
+    const fresche = gp.filter((x) => sec(x.letta_ms) <= 45).length;
+    document.getElementById("h-part").innerHTML = `Partite del giro dei cloni <small>${fresche}/${gp.length} lette negli ultimi 45 s · ${con.length} con quote variate</small>`;
+    document.getElementById("partite").innerHTML = gp.length ? con.sort((a, b) => (b.ultimo_cambio_ms || 0) - (a.ultimo_cambio_ms || 0)).map((x) => `
+      <div class="pa"><div class="testa"><div><b>${({Football: "⚽ ", Basketball: "🏀 ", Tennis: "🎾 "})[x.sport] || ""}${t(x.partita)}</b>
+        <small>${t(x.lega)} · ${via(x.inizio_ms)}</small></div>
+        <div style="text-align:right">${eta(x.letta_ms)}<small>${t((x.sito || "").replace(".com", ""))} · ${x.cambi || 0} quote cambiate</small></div></div>
+        <div class="ri th"><div>Ora</div><div>Selezione</div><div class="c">Pinnacle</div><div class="c x">NVP · Goldbet</div><div class="c">Value</div></div>
+        ${(x.aggiornamenti || []).map(riga).join("")}</div>`).join("")
+      + (senza.length ? `<details class="al"><summary>${senza.length} partite senza quote variate</summary>
+          ${senza.map((x) => `<div class="t" style="padding:3px 0;font-size:12px;color:#9c9c9c">${eta(x.letta_ms)} ${t(x.partita)} · ${t(x.lega)} · ${via(x.inizio_ms)}</div>`).join("")}</details>` : "")
+      : `<div class="vuoto">${t(g.stato || "giro dei cloni non attivo")}: nessuna partita letta.</div>`;
+  }
+
+  let ultimo = null;
+  async function leggi() {
+    try {
+      const r = await fetch("/valuebet/dati/ascolto/", {credentials: "same-origin", cache: "no-cache"});
+      if (r.ok) { ultimo = await r.json(); }
+      else if (!ultimo) { const e = await r.json().catch(() => ({})); document.getElementById("stato").innerHTML = `<span class="tag ve">${t(e.errore || "dati non disponibili")}</span>`; }
+    } catch (e) { /* rete assente: si riprova */ }
+    if (ultimo) mostra(ultimo);
+  }
+  leggi(); setInterval(leggi, 10000);
+})();
+</script>
+{% endblock %}
