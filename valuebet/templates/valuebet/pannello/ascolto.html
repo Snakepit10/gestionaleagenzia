@@ -17,6 +17,7 @@
 .gr i{display:block;font-size:10px;font-style:normal;color:#878787}.gr b.pos{color:#4cd07d}.gr b.neg{color:#ff7b7b}
 .ca .mot{font-size:11.5px;color:#e0b84a;margin-top:6px}
 #storico .tabella{overflow-x:auto}#storico table{width:100%;border-collapse:collapse;font-size:13px}#storico th,#storico td{padding:6px 8px;border-bottom:1px solid #2a2a2a;text-align:left;vertical-align:top}#storico th{color:#878787;font-weight:500}#storico .num{text-align:right;white-space:nowrap}#storico .piccolo{font-size:12px;color:#878787}
+.vb-lista{display:flex;flex-direction:column;gap:4px}.vb-partita{border:1px solid #2e2e2e;border-radius:8px;background:#1a1a1a}.vb-partita>summary{cursor:pointer;padding:7px 10px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;list-style:none}.vb-partita>summary::-webkit-details-marker{display:none}.vb-partita[open]>summary{border-bottom:1px solid #2e2e2e}.vb-nome{font-weight:700}.vb-tenue{color:#8a8a8a;font-size:12px}.vb-destra{margin-left:auto;color:#8a8a8a;font-size:12px}.vb-pill{font-size:11px;padding:1px 7px;border-radius:9px;background:#2a2a2a;color:#aaa}.vb-pill.mossa{background:#3a2c12;color:#ffc46b}.vb-sotto{font-size:12px;color:#8a8a8a;margin:8px 10px 2px}.vb-tab{width:calc(100% - 20px);margin:0 10px 8px;border-collapse:collapse;font-size:12.5px}.vb-tab th,.vb-tab td{padding:4px 6px;border-bottom:1px solid #262626;text-align:left;vertical-align:top}.vb-tab th{color:#8a8a8a;font-weight:500}.vb-tab .n{text-align:right;white-space:nowrap}.vb-su{color:#3ecf8e}.vb-giu{color:#ff6b6b}.vb-vuota{color:#555;text-align:center}.vb-matrice td{min-width:120px}.vb-matrice th{white-space:nowrap}.vb-mosse{margin-top:6px;font-size:12px;border-top:1px dashed #333;padding-top:5px}.vb-mosse div{padding:1px 0}.vb-chi{font-size:11px;padding:0 6px;border-radius:8px;margin-right:4px}.vb-chi.gb{background:#13314a;color:#8fc7ff}.vb-chi.pin{background:#3a1d3f;color:#e3a3ff}
 .vuoto{font-size:13px;color:#878787;background:#1a1a1a;border:1px dashed #333;border-radius:10px;padding:12px}
 .pa{background:#1a1a1a;border:1px solid #262626;border-radius:12px;margin-bottom:10px;overflow:hidden}
 .pa .testa{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #262626}
@@ -36,6 +37,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
 <div class="as-h" id="h-vive">Value ancora giocabili</div><div id="vive"></div>
 <div class="as-h" id="h-cali">Cali più forti</div><div id="cali"></div>
 <div class="as-h" id="h-part">Partite del giro dei cloni</div><div id="partite"></div>
+<div class="as-h">Qualità del movimento <small>limite di Pinnacle × punti di probabilità</small></div><div id="qualita"></div>
 <div class="as-h">Storico delle value</div><div id="storico"></div>
 <script>
 (function () {
@@ -67,6 +69,65 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       fine == null ? "durata del giro non ancora misurata" : `si conclude tra ~${fine} s (ultimo giro ${g.ultimo_giro_s} s)`,
       `${c.su_goldbet || 0} trovate su Goldbet`, `${c.non_su_goldbet || 0} scartate perché non su Goldbet`];
   };
+  // 14/12/2026, il titolare: «la lista delle partite falla compatta espandibile dove mostri tutte le quote», «quando una
+  // value cambia mostra chi si è mossa e di che percentuale», «una tabella dove mettiamo in relazione limiti e variazione
+  // della probabilità ... un punteggio dove definiamo la qualità del movimento». Stesso codice nella pagina del bot e sul sito.
+  const vbQ = (x) => x == null ? "–" : Number(x).toFixed(2);
+  const vbLim = (x) => x == null ? "–" : Number(x).toLocaleString("it-IT", {maximumFractionDigits: 0});
+  const vbDur = (s) => s == null ? "–" : s < 60 ? Math.round(s) + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
+  const vbSec = (ms) => Math.max(0, Math.round((Date.now() - ms) / 1000));
+  const vbOra = (ms) => new Date(ms).toLocaleTimeString("it-IT", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+  const vbMosse = (x, quante = 4) => {
+    const m = (x.mosse || []).slice(-quante).reverse();
+    if (!m.length) return "";
+    return `<div class="vb-mosse">${m.map((y) => `<div><span class="vb-chi ${y.chi.startsWith("Goldbet") ? "gb" : "pin"}">${t(y.chi)}</span>
+      ${vbQ(y.da)} → <b>${vbQ(y.a)}</b> <span class="${y.pct < 0 ? "vb-giu" : "vb-su"}">${y.pct > 0 ? "+" : ""}${y.pct.toFixed(1)}%</span>
+      <span class="vb-tenue">${vbDur(vbSec(y.t_ms))} fa</span></div>`).join("")}</div>`;
+  };
+  const vbMosseBreve = (x) => (x.mosse || []).slice(-3).map((y) => `${y.chi.startsWith("Goldbet") ? "Goldbet" : "NVP"} ${y.pct > 0 ? "+" : ""}${y.pct.toFixed(1)}%`).join(" · ") || "nessuno";
+  const vbPosto = (x) => x.posto === "mossa" ? `<span class="vb-pill mossa">mossa${x.punteggio != null ? " · " + Number(x.punteggio).toFixed(1) : ""}</span>`
+    : `<span class="vb-pill">rotazione</span>`;
+  const vbListaPartite = (gp) => {
+    if (!gp.length) return "";
+    const ord = gp.slice().sort((a, b) => (b.punteggio || 0) - (a.punteggio || 0) || (a.inizio_ms || 0) - (b.inizio_ms || 0));
+    return `<div class="vb-lista">${ord.map((x) => {
+      const pr = (x.principali || []).map((p) => `${p.chi} <b>${vbQ(p.quota)}</b>`).join(" · ");
+      const tutte = x.tutte || [];
+      const agg = (x.aggiornamenti || []);
+      return `<details class="vb-partita"><summary>
+        <span class="vb-nome">${({Football: "⚽", Basketball: "🏀", Tennis: "🎾"})[x.sport] || ""} ${t(x.partita)}</span>
+        <span class="vb-tenue">${t(x.lega)} · tra ${vbDur(Math.round((x.inizio_ms - Date.now()) / 1000))}</span>
+        ${vbPosto(x)}<span class="vb-tenue">${pr}</span>
+        <span class="vb-destra">${x.cambi || 0} cambi · quote di ${vbDur(vbSec(x.letta_ms))} fa</span></summary>
+        ${agg.length ? `<div class="vb-sotto">Ultimi cambi</div><table class="vb-tab"><tr><th>Ora</th><th>Selezione</th><th class="n">Pinnacle</th><th class="n">Punti</th><th class="n">NVP</th><th class="n">Limite</th><th>Esito</th></tr>
+          ${agg.map((a) => { const p = (1 / a.dopo - 1 / a.prima) * 100; return `<tr><td>${vbOra(a.t_ms)}</td><td>${t(a.cosa)}</td>
+            <td class="n">${vbQ(a.prima)} → <b>${vbQ(a.dopo)}</b></td><td class="n ${p > 0 ? "vb-su" : "vb-giu"}">${p > 0 ? "+" : ""}${p.toFixed(1)}</td>
+            <td class="n">${vbQ(a.nvp)}</td><td class="n">${vbLim(a.limite)}</td><td class="vb-tenue">${t(a.esito || "")}${a.edge != null ? " " + (a.edge * 100).toFixed(1) + "%" : ""}</td></tr>`; }).join("")}</table>` : ""}
+        <div class="vb-sotto">Tutte le quote (${tutte.length})</div>
+        <table class="vb-tab"><tr><th>Selezione</th><th class="n">Pinnacle</th><th class="n">NVP</th><th class="n">Limite</th><th>Goldbet</th></tr>
+          ${tutte.map((q) => `<tr><td>${q.periodo ? "<span class='vb-tenue'>" + t(String(q.periodo)) + "° t.</span> " : ""}${t(q.cosa)}</td><td class="n">${vbQ(q.quota)}</td><td class="n">${vbQ(q.nvp)}</td>
+            <td class="n">${vbLim(q.limite)}</td><td>${q.gb == null ? "<span class='vb-tenue'>da confrontare</span>" : q.gb ? "✓ la quota" : "<span class='vb-tenue'>no</span>"}</td></tr>`).join("")}</table>
+      </details>`; }).join("")}</div>`;
+  };
+  const vbTabella = (tm) => {
+    const celle = (tm && tm.celle) || {}, fl = (tm && tm.fasce_limite) || [500, 2000, 10000], fp = (tm && tm.fasce_punti) || [0.5, 1, 2];
+    const nomiL = [`sotto ${vbLim(fl[0])}`, `${vbLim(fl[0])}–${vbLim(fl[1])}`, `${vbLim(fl[1])}–${vbLim(fl[2])}`, `da ${vbLim(fl[2])}`];
+    const nomiP = [`sotto ${fp[0]}`, `${fp[0]}–${fp[1]}`, `${fp[1]}–${fp[2]}`, `da ${fp[2]}`];
+    const tot = Object.values(celle).reduce((s, c) => s + c.cali, 0);
+    const cella = (l, p) => {
+      const c = celle[`${l}|${p}`];
+      if (!c) return `<td class="vb-vuota">–</td>`;
+      const ten = c.misurati ? Math.round(100 * c.tenuti / c.misurati) : null, val = c.confrontati ? Math.round(100 * c.value / c.confrontati) : null;
+      return `<td><b>${c.cali}</b> cali<div class="vb-tenue">qualità ${c.punteggio}</div>
+        <div>${ten == null ? "<span class='vb-tenue'>tenuta: in misura</span>" : `tenuti <b class="${ten >= 60 ? "vb-su" : ""}">${ten}%</b> <span class="vb-tenue">(${c.misurati})</span>`}</div>
+        <div>${val == null ? "<span class='vb-tenue'>value: –</span>" : `value <b>${val}%</b> <span class="vb-tenue">(${c.confrontati})</span>`}</div></td>`;
+    };
+    return `<div class="vb-tenue" style="margin-bottom:6px">${tot} cali dei cloni su linee che Goldbet quota${tm && tm.dal_ms ? " dalle " + vbOra(tm.dal_ms) : ""}.
+      Qualità = punti di probabilità × peso del limite (100 → ×1, 1.000 → ×2, 10.000 → ×3): più il limite è alto, più denaro è servito per muovere la linea.
+      «Tenuti» = dopo 5 minuti la quota non ha ripreso più di un quarto del calo. «Value» = Goldbet sopra la NVP al confronto.</div>
+      <div style="overflow-x:auto"><table class="vb-tab vb-matrice"><tr><th>Limite Pinnacle ↓ · punti di probabilità →</th>${nomiP.map((n) => `<th>${n}</th>`).join("")}</tr>
+      ${[3, 2, 1, 0].map((l) => `<tr><th>${nomiL[l]}</th>${[0, 1, 2, 3].map((p) => cella(l, p)).join("")}</tr>`).join("")}</table></div>`;
+  };
   // 14/12/2026, il titolare: «lo storico delle value con la sua durata segnalo in una lista in fondo»
   const storicoValue = (el, finite) => {
     const qq = (x) => x == null ? "–" : Number(x).toFixed(2), du = (s) => s == null ? "–" : s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
@@ -74,10 +135,10 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const durate = finite.map((x) => x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000)).sort((a, b) => a - b);
     const med = durate.length ? durate[Math.floor(durate.length / 2)] : null;
     el.innerHTML = finite.length ? `<div class="piccolo" style="margin:0 0 8px">${finite.length} value finite · durata mediana ${du(med)}</div>
-      <div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">Durata</th><th class="num">Controlli</th><th>Perché è finita</th></tr>
+      <div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
       ${finite.map((x) => `<tr><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
         <td class="num">${qq(x.goldbet)}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td>
-        <td class="num"><b>${du(x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000))}</b></td><td class="num">${x.controlli || 0}</td><td class="piccolo">${t(x.motivo)}</td></tr>`).join("")}
+        <td class="num"><b>${du(x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000))}</b></td><td class="num">${x.controlli || 0}</td><td class="piccolo">${vbMosseBreve(x)}</td><td class="piccolo">${t(x.motivo)}</td></tr>`).join("")}
       </table></div>` : '<div class="vuoto">Nessuna value finita finora.</div>';
   };
   function cartaValue(x, finita) {
@@ -93,7 +154,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       <div class="gr"><span>Limite<b>${lim(x.limite)}</b></span><span>NVP<b>${q(x.nvp)}</b></span><span>Goldbet<b>${q(x.goldbet)}</b></span>
         <span>Carrello<b>${x.carrello_stato === "sospesa" ? "sosp." : q(x.carrello)}</b><i>${x.carrello_ms ? dur(sec(x.carrello_ms)) + " fa" : "in attesa"}</i></span>
         <span>Controlli<b>${x.controlli || 0}</b></span></div>
-      ${finita ? `<div class="mot">${t(x.motivo)}</div>` : ""}</div>`;
+      ${vbMosse(x)}${finita ? `<div class="mot">${t(x.motivo)}</div>` : ""}</div>`;
   }
 
   function cartaCalo(x) {
@@ -141,7 +202,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     storicoValue(document.getElementById("storico"), finite);
 
     const per = {};
-    (d.cali || []).filter((x) => x.dopo < x.prima && x.inizio_ms > adesso).forEach((x) => { const k = x.numero || x.partita; if (!per[k] || pt(x) > pt(per[k])) per[k] = x; });
+    (d.cali || []).filter((x) => x.dopo < x.prima && x.inizio_ms > adesso && !String(x.esito || "").startsWith("linea non quotata")).forEach((x) => { const k = x.numero || x.partita; if (!per[k] || pt(x) > pt(per[k])) per[k] = x; });
     const forti = Object.values(per).sort((a, b) => pt(b) - pt(a)).slice(0, 5);
     document.getElementById("h-cali").innerHTML = `Cali più forti <small>ultima mezz'ora · partite non iniziate · una carta per partita</small>`;
     document.getElementById("cali").innerHTML = forti.length ? `<div class="carte">${forti.map(cartaCalo).join("")}</div>`
@@ -150,15 +211,9 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const gp = d.partite || [], con = gp.filter((x) => (x.aggiornamenti || []).length), senza = gp.filter((x) => !(x.aggiornamenti || []).length);
     const fresche = gp.filter((x) => sec(x.letta_ms) <= 45).length;
     document.getElementById("h-part").innerHTML = `Partite del giro dei cloni <small>${fresche}/${gp.length} lette negli ultimi 45 s · ${con.length} con quote variate</small>`;
-    document.getElementById("partite").innerHTML = gp.length ? con.sort((a, b) => (b.ultimo_cambio_ms || 0) - (a.ultimo_cambio_ms || 0)).map((x) => `
-      <div class="pa"><div class="testa"><div><b>${({Football: "⚽ ", Basketball: "🏀 ", Tennis: "🎾 "})[x.sport] || ""}${t(x.partita)}</b>
-        <small>${t(x.lega)} · ${via(x.inizio_ms)}</small></div>
-        <div style="text-align:right">${eta(x.letta_ms)}<small>${t((x.sito || "").replace(".com", ""))} · ${x.cambi || 0} quote cambiate</small></div></div>
-        <div class="ri th"><div>Ora</div><div>Selezione</div><div class="c">Pinnacle</div><div class="c x">NVP · Goldbet</div><div class="c">Value</div></div>
-        ${(x.aggiornamenti || []).map(riga).join("")}</div>`).join("")
-      + (senza.length ? `<details class="al"><summary>${senza.length} partite senza quote variate</summary>
-          ${senza.map((x) => `<div class="t" style="padding:3px 0;font-size:12px;color:#9c9c9c">${eta(x.letta_ms)} ${t(x.partita)} · ${t(x.lega)} · ${via(x.inizio_ms)}</div>`).join("")}</details>` : "")
+    document.getElementById("partite").innerHTML = gp.length ? vbListaPartite(gp)
       : `<div class="vuoto">${t(g.stato || "giro dei cloni non attivo")}: nessuna partita letta.</div>`;
+    document.getElementById("qualita").innerHTML = vbTabella(d.tabella_movimenti);
   }
 
   let ultimo = null;
