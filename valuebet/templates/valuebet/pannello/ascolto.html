@@ -50,6 +50,14 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
   const eta = (ms) => { const s = sec(ms); return `<span class="tag ${s == null ? "" : s <= 45 ? "fr" : s <= 120 ? "me" : "ve"}">${dur(s)}</span>`; };
   const valore = (base, nvp) => base != null && nvp ? base / nvp - 1 : null;
 
+  // 14/12/2026, il titolare: «mostra quante partite stai monitorando e in quanto si conclude un giro»
+  const giroTesto = (g, c) => {
+    const n = g.partite_nel_giro || 0, lette = Math.max(0, n - (g.da_leggere ?? n));
+    const fine = g.giro_iniziato_ms && g.ultimo_giro_s ? Math.max(0, Math.round(g.ultimo_giro_s - (Date.now() - g.giro_iniziato_ms) / 1000)) : null;
+    return [`<b>${n}</b> partite monitorate`, `giro ${(g.giri || 0) + 1}: lette ${lette}/${n}`,
+      fine == null ? "durata del giro non ancora misurata" : `si conclude tra ~${fine} s (ultimo giro ${g.ultimo_giro_s} s)`,
+      `${c.su_goldbet || 0} trovate su Goldbet`, `${c.non_su_goldbet || 0} scartate perché non su Goldbet`];
+  };
   function cartaValue(x, finita) {
     const base = x.carrello != null ? x.carrello : x.goldbet, ed = valore(base, x.nvp);
     return `<div class="ca ${finita ? "fin" : ed > 0 ? "si" : ""}">
@@ -98,7 +106,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const g = d.giro || {}, c = d.conti || {}, b = d.bot || {}, vecchi = sec(d.creato_ms);
     document.getElementById("stato").innerHTML = [
       `<span class="tag ${vecchi <= 30 ? "fr" : vecchi <= 120 ? "me" : "ve"}">dati di ${dur(vecchi)} fa</span>`,
-      `<span class="tag">giro ${g.giri || 0} · ${g.ultimo_giro_s ?? "–"} s</span>`,
+      ...giroTesto(g, c).map((s) => `<span class="tag">${s}</span>`),
       `<span class="tag">Goldbet ${t(b.goldbet || "–")}</span>`,
       `<span class="tag">cali ${c.ps3838_cali ?? 0} · confronti ${c.ps3838_confronti ?? 0} · value ${c.ps3838_value ?? 0}</span>`,
       `<span class="tag ${g.rifiutate ? "ve" : ""}">rifiuti ${g.rifiutate || 0}</span>`].join("");
