@@ -17,6 +17,7 @@
 .gr i{display:block;font-size:10px;font-style:normal;color:#878787}.gr b.pos{color:#4cd07d}.gr b.neg{color:#ff7b7b}
 .ca .mot{font-size:11.5px;color:#e0b84a;margin-top:6px}
 #storico .tabella{overflow-x:auto}#storico table{width:100%;border-collapse:collapse;font-size:13px}#storico th,#storico td{padding:6px 8px;border-bottom:1px solid #2a2a2a;text-align:left;vertical-align:top}#storico th{color:#878787;font-weight:500}#storico .num{text-align:right;white-space:nowrap}#storico .piccolo{font-size:12px;color:#878787}
+.vb-chiusa{display:inline-block;font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:8px;background:#2a2a2a;color:#ddd;white-space:nowrap}.vb-chiusa.gb{background:#13314a;color:#8fc7ff}.vb-chiusa.pin{background:#3a1d3f;color:#e3a3ff}.vb-chiusa b{color:#fff}
 .vb-lista{display:flex;flex-direction:column;gap:4px}.vb-partita{border:1px solid #2e2e2e;border-radius:8px;background:#1a1a1a}.vb-partita>summary{cursor:pointer;padding:7px 10px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;list-style:none}.vb-partita>summary::-webkit-details-marker{display:none}.vb-partita[open]>summary{border-bottom:1px solid #2e2e2e}.vb-nome{font-weight:700}.vb-tenue{color:#8a8a8a;font-size:12px}.vb-destra{margin-left:auto;color:#8a8a8a;font-size:12px}.vb-pill{font-size:11px;padding:1px 7px;border-radius:9px;background:#2a2a2a;color:#aaa}.vb-pill.mossa{background:#3a2c12;color:#ffc46b}.vb-sotto{font-size:12px;color:#8a8a8a;margin:8px 10px 2px}.vb-tab{width:calc(100% - 20px);margin:0 10px 8px;border-collapse:collapse;font-size:12.5px}.vb-tab th,.vb-tab td{padding:4px 6px;border-bottom:1px solid #262626;text-align:left;vertical-align:top}.vb-tab th{color:#8a8a8a;font-weight:500}.vb-tab .n{text-align:right;white-space:nowrap}.vb-su{color:#3ecf8e}.vb-giu{color:#ff6b6b}.vb-vuota{color:#555;text-align:center}.vb-matrice td{min-width:120px}.vb-matrice th{white-space:nowrap}.vb-mosse{margin-top:6px;font-size:12px;border-top:1px dashed #333;padding-top:5px}.vb-mosse div{padding:1px 0}.vb-chi{font-size:11px;padding:0 6px;border-radius:8px;margin-right:4px}.vb-chi.gb{background:#13314a;color:#8fc7ff}.vb-chi.pin{background:#3a1d3f;color:#e3a3ff}
 .vuoto{font-size:13px;color:#878787;background:#1a1a1a;border:1px dashed #333;border-radius:10px;padding:12px}
 .pa{background:#1a1a1a;border:1px solid #262626;border-radius:12px;margin-bottom:10px;overflow:hidden}
@@ -85,6 +86,26 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       <span class="vb-tenue">${vbDur(vbSec(y.t_ms))} fa</span></div>`).join("")}</div>`;
   };
   const vbMosseBreve = (x) => (x.mosse || []).slice(-3).map((y) => `${y.chi.startsWith("Goldbet") ? "Goldbet" : "NVP"} ${y.pct > 0 ? "+" : ""}${y.pct.toFixed(1)}%`).join(" · ") || "nessuno";
+  // 15/12/2026, il titolare: «nello storico delle value inserisci la variazione di probabilità. Metti più in evidenza
+  // chi si è spostato e ha chiuso la value»
+  const vbPt = (a, b) => (a && b) ? (1 / b - 1 / a) * 100 : null;
+  const vbProb = (x) => {
+    const calo = vbPt(x.prima, x.dopo), nvp = vbPt(x.nvp_al_via, x.nvp), s = (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} pt`;
+    return [calo != null ? `<div>calo Pinnacle <b class="vb-su">${s(calo)}</b></div>` : `<div class="vb-tenue">senza calo</div>`,
+      nvp != null && Math.abs(nvp) >= 0.05 ? `<div>NVP durante <b class="${nvp < 0 ? "vb-giu" : "vb-su"}">${s(nvp)}</b></div>` : `<div class="vb-tenue">NVP ferma</div>`].join("");
+  };
+  const vbChiusa = (x) => {
+    const mot = String(x.motivo || ""), m = (x.mosse || []).slice(-1)[0];
+    if (/iniziata|troppo/.test(mot)) return `<span class="vb-chiusa">⏱ partita iniziata</span>`;
+    if (/selezione/.test(mot)) return `<span class="vb-chiusa gb">Goldbet ha chiuso la selezione</span>`;
+    const riga = (chi, da, a) => { const p = (a / da - 1) * 100;
+      return `<span class="vb-chiusa ${chi === "Goldbet" ? "gb" : "pin"}">${chi === "Goldbet" ? "Goldbet" : "Pinnacle (NVP)"} ${vbQ(da)} → ${vbQ(a)} <b>${p > 0 ? "+" : ""}${p.toFixed(1)}%</b></span>`; };
+    if (m) return riga(m.chi.startsWith("Goldbet") ? "Goldbet" : "Pinnacle", m.da, m.a);
+    const gb0 = x.goldbet, gb1 = x.carrello;
+    if (gb0 && gb1 && gb1 < gb0 - 1e-9) return riga("Goldbet", gb0, gb1);
+    if (x.nvp_al_via && x.nvp && x.nvp > x.nvp_al_via + 1e-9) return riga("Pinnacle", x.nvp_al_via, x.nvp);
+    return `<span class="vb-tenue">non chiaro</span>`;
+  };
   const vbPosto = (x) => x.posto === "mossa" ? `<span class="vb-pill mossa">mossa${x.punteggio != null ? " · " + Number(x.punteggio).toFixed(1) : ""}</span>`
     : `<span class="vb-pill">rotazione</span>`;
   const vbListaPartite = (gp) => {
@@ -135,9 +156,9 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const durate = finite.map((x) => x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000)).sort((a, b) => a - b);
     const med = durate.length ? durate[Math.floor(durate.length / 2)] : null;
     el.innerHTML = finite.length ? `<div class="piccolo" style="margin:0 0 8px">${finite.length} value finite · durata mediana ${du(med)}</div>
-      <div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
+      <div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num">NVP al via</th><th class="num">Value al via</th><th>Variazione di probabilità</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
       ${finite.map((x) => `<tr><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
-        <td class="num">${qq(x.goldbet)}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td>
+        <td class="num">${qq(x.goldbet)}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td><td class="piccolo">${vbProb(x)}</td><td>${vbChiusa(x)}</td>
         <td class="num"><b>${du(x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000))}</b></td><td class="num">${x.controlli || 0}</td><td class="piccolo">${vbMosseBreve(x)}</td><td class="piccolo">${t(x.motivo)}</td></tr>`).join("")}
       </table></div>` : '<div class="vuoto">Nessuna value finita finora.</div>';
   };
