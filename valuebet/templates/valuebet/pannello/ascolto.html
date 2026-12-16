@@ -19,6 +19,7 @@
 #storico .tabella{overflow-x:auto}#storico table{width:100%;border-collapse:collapse;font-size:13px}#storico th,#storico td{padding:6px 8px;border-bottom:1px solid #2a2a2a;text-align:left;vertical-align:top}#storico th{color:#878787;font-weight:500}#storico .num{text-align:right;white-space:nowrap}#storico .piccolo{font-size:12px;color:#878787}
 .vb-chiusa{display:inline-block;font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:8px;background:#2a2a2a;color:#ddd;white-space:nowrap}.vb-chiusa.gb{background:#13314a;color:#8fc7ff}.vb-chiusa.pin{background:#3a1d3f;color:#e3a3ff}.vb-chiusa b{color:#fff}
 .vb-q{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:8px;white-space:nowrap}.vb-q b{font-size:14px}.vb-q.q1{background:#2a2a2a;color:#9a9a9a}.vb-q.q2{background:#2c2a14;color:#e8d36b}.vb-q.q3{background:#123222;color:#5fdc9c}.vb-q.q4{background:#0f3d2a;color:#3ecf8e;font-weight:700}
+.vb-filtri{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 4px}.vb-filtri input,.vb-filtri select,.vb-filtri button{background:#1b1f27;color:inherit;border:1px solid #3a4150;border-radius:6px;padding:4px 6px;font:inherit;font-size:12.5px}.vb-filtri label{font-size:12.5px;opacity:.85}
 .vb-lista{display:flex;flex-direction:column;gap:4px}.vb-partita{border:1px solid #2e2e2e;border-radius:8px;background:#1a1a1a}.vb-partita>summary{cursor:pointer;padding:7px 10px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;list-style:none}.vb-partita>summary::-webkit-details-marker{display:none}.vb-partita[open]>summary{border-bottom:1px solid #2e2e2e}.vb-nome{font-weight:700}.vb-tenue{color:#8a8a8a;font-size:12px}.vb-destra{margin-left:auto;color:#8a8a8a;font-size:12px}.vb-pill{font-size:11px;padding:1px 7px;border-radius:9px;background:#2a2a2a;color:#aaa}.vb-pill.mossa{background:#3a2c12;color:#ffc46b}.vb-sotto{font-size:12px;color:#8a8a8a;margin:8px 10px 2px}.vb-tab{width:calc(100% - 20px);margin:0 10px 8px;border-collapse:collapse;font-size:12.5px}.vb-tab th,.vb-tab td{padding:4px 6px;border-bottom:1px solid #262626;text-align:left;vertical-align:top}.vb-tab th{color:#8a8a8a;font-weight:500}.vb-tab .n{text-align:right;white-space:nowrap}.vb-su{color:#3ecf8e}.vb-giu{color:#ff6b6b}.vb-vuota{color:#555;text-align:center}.vb-matrice td{min-width:120px}.vb-matrice th{white-space:nowrap}.vb-mosse{margin-top:6px;font-size:12px;border-top:1px dashed #333;padding-top:5px}.vb-mosse div{padding:1px 0}.vb-chi{font-size:11px;padding:0 6px;border-radius:8px;margin-right:4px}.vb-chi.gb{background:#13314a;color:#8fc7ff}.vb-chi.pin{background:#3a1d3f;color:#e3a3ff}
 .vuoto{font-size:13px;color:#878787;background:#1a1a1a;border:1px dashed #333;border-radius:10px;padding:12px}
 .pa{background:#1a1a1a;border:1px solid #262626;border-radius:12px;margin-bottom:10px;overflow:hidden}
@@ -181,21 +182,87 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       ${[3, 2, 1, 0].map((l) => `<tr><th>${nomiL[l]}</th>${[0, 1, 2, 3].map((p) => cella(l, p)).join("")}</tr>`).join("")}</table></div>`;
   };
   // 14/12/2026, il titolare: «lo storico delle value con la sua durata segnalo in una lista in fondo»
-  const storicoValue = (el, finite) => {
-    // 15/12/2026: una value vecchia (trovata giorni prima, dai dati delle finestre) rientrava a ogni riavvio del bot e
-    // finiva di nuovo «partita iniziata»: nello storico si mostra una volta sola e solo se è durata meno di un giorno
-    const visti = new Set();
-    finite = finite.filter((x) => { const k = `${x.si}|${x.trovata_ms}`; if (visti.has(k) || x.finita_ms - x.trovata_ms > 86400000) return false; visti.add(k); return true; });
+  // 16/12/2026, il titolare: «Storico delle value mostrale tutte. permettimi anche di filtrare. per gli eventi chiusi
+  // mostra anche la colonna clv»: tutte le value finite arrivano a parte (/api/storico del bot, istantanea
+  // «ascolto_storico» sul sito) ogni minuto; i filtri restano fermi tra un aggiornamento e l'altro; CLV = quota
+  // Goldbet della value / NVP di Pinnacle alla chiusura − 1, solo a partita iniziata.
+  const vbSto = {righe: null, letto: 0, firma: "", filtri: null};
+  const vbStoUrl = location.pathname.startsWith("/valuebet") ? "/valuebet/dati/ascolto_storico/" : "/api/storico";
+  const vbChiusaDa = (x) => {
+    const mot = String(x.motivo || ""), m = (x.mosse || []).slice(-1)[0];
+    if (/iniziata|troppo/.test(mot)) return "iniziata";
+    if (/selezione/.test(mot)) return "gb_chiusa";
+    if (m) return m.chi.startsWith("Goldbet") ? "gb" : "pin";
+    if (x.goldbet && x.carrello && x.carrello < x.goldbet - 1e-9) return "gb";
+    if (x.nvp_al_via && x.nvp && x.nvp > x.nvp_al_via + 1e-9) return "pin";
+    return "altro";
+  };
+  const vbVoto = (x) => { const pt = vbPt(x.prima, x.dopo); if (pt == null) return null;
+    return Math.min(10, Math.abs(pt) * (1 + Math.log10(Math.max(x.limite || 100, 100) / 100))); };
+  const vbClv = (x) => {
+    if (!x.chiusa) return `<span class="vb-tenue">da giocare</span>`;
+    if (x.clv == null) return `<span class="vb-tenue" title="chiusura di Pinnacle non letta per questa selezione">–</span>`;
+    const p = x.clv * 100;
+    return `<b class="${p >= 0 ? "vb-su" : "vb-giu"}" title="Goldbet ${vbQ(x.goldbet)} contro NVP di chiusura ${Number(x.nvp_chiusura).toFixed(3)}">${p >= 0 ? "+" : ""}${p.toFixed(1)}%</b>
+      <div class="vb-tenue">NVP ${Number(x.nvp_chiusura).toFixed(3)}</div>`;
+  };
+  const vbStoFiltri = (el) => {
+    const sport = [...new Set(vbSto.righe.map((x) => x.sport).filter(Boolean))].sort();
+    const sel = (id, voci) => `<select id="${id}">${voci.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>`;
+    el.innerHTML = `<div class="vb-filtri">
+      <input id="vf-testo" type="search" placeholder="Cerca partita, lega, selezione">
+      ${sel("vf-sport", [["", "Tutti gli sport"], ...sport.map((s) => [s, s])])}
+      ${sel("vf-periodo", [["", "Tutto il periodo"], ["oggi", "Oggi"], ["24", "Ultime 24 ore"], ["168", "Ultimi 7 giorni"]])}
+      ${sel("vf-evento", [["", "Eventi chiusi e da giocare"], ["chiusi", "Solo eventi chiusi"], ["aperti", "Solo da giocare"]])}
+      ${sel("vf-clv", [["", "CLV: tutti"], ["pos", "CLV positivo"], ["neg", "CLV negativo"], ["senza", "Chiusi senza CLV"]])}
+      ${sel("vf-chiusa", [["", "Chiusa da: tutti"], ["gb", "Goldbet ha abbassato"], ["pin", "Pinnacle (NVP) si è mossa"], ["gb_chiusa", "Goldbet ha chiuso la selezione"], ["iniziata", "Partita iniziata"], ["altro", "Non chiaro"]])}
+      ${sel("vf-calo", [["", "Con e senza calo"], ["si", "Con calo di Pinnacle"], ["no", "Senza calo"]])}
+      ${sel("vf-qualita", [["", "Qualità: tutte"], ["1", "da medio (1+)"], ["3", "da buono (3+)"], ["6", "solo forte (6+)"]])}
+      <label>Value al via da <input id="vf-value" type="number" step="0.5" min="0" style="width:60px">%</label>
+      <button id="vf-azzera" type="button">Azzera</button></div><div id="vf-righe"></div>`;
+    el.querySelectorAll("input, select").forEach((e) => e.addEventListener("input", () => vbStoDisegna(el)));
+    el.querySelector("#vf-azzera").onclick = () => { el.querySelectorAll("input, select").forEach((e) => { e.value = ""; }); vbStoDisegna(el); };
+  };
+  const vbStoDisegna = (el) => {
+    const v = (id) => (el.querySelector("#" + id) || {}).value || "";
+    const testo = v("vf-testo").trim().toLowerCase(), adesso = Date.now(), per = v("vf-periodo"), vmin = parseFloat(v("vf-value"));
+    const da = per === "oggi" ? new Date().setHours(0, 0, 0, 0) : per ? adesso - Number(per) * 3600000 : 0;
+    const righe = vbSto.righe.filter((x) =>
+      (!testo || `${x.partita} ${x.lega} ${x.selezione}`.toLowerCase().includes(testo))
+      && (!v("vf-sport") || x.sport === v("vf-sport")) && (x.trovata_ms || 0) >= da
+      && (!v("vf-evento") || (v("vf-evento") === "chiusi") === !!x.chiusa)
+      && (!v("vf-clv") || (v("vf-clv") === "pos" ? x.clv != null && x.clv >= 0 : v("vf-clv") === "neg" ? x.clv != null && x.clv < 0 : x.chiusa && x.clv == null))
+      && (!v("vf-chiusa") || vbChiusaDa(x) === v("vf-chiusa"))
+      && (!v("vf-calo") || (v("vf-calo") === "si") === (vbPt(x.prima, x.dopo) != null))
+      && (!v("vf-qualita") || (vbVoto(x) ?? -1) >= Number(v("vf-qualita")))
+      && (isNaN(vmin) || (x.edge_al_via ?? -1) * 100 >= vmin));
     const qq = (x) => x == null ? "–" : Number(x).toFixed(2), du = (s) => s == null ? "–" : s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
     const oo = (ms) => new Date(ms).toLocaleString("it-IT", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"});
-    const durate = finite.map((x) => x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000)).sort((a, b) => a - b);
-    const med = durate.length ? durate[Math.floor(durate.length / 2)] : null;
-    el.innerHTML = finite.length ? `<div class="piccolo" style="margin:0 0 8px">${finite.length} value finite · durata mediana ${du(med)}</div>
-      <div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num">NVP al via</th><th class="num">Value al via</th><th>Variazione di probabilità</th><th>Qualità del movimento</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
-      ${finite.map((x) => `<tr data-k="s${x.trovata_ms}-${x.si}-${x.finita_ms}"><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
-        <td class="num">${qq(x.goldbet)}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td><td class="piccolo">${vbProb(x)}</td><td>${vbQualita(x)}</td><td>${vbChiusa(x)}</td>
-        <td class="num"><b>${du(x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000))}</b></td><td class="num">${x.controlli || 0}</td><td class="piccolo">${vbMosseBreve(x)}</td><td class="piccolo">${t(x.motivo)}</td></tr>`).join("")}
-      </table></div>` : '<div class="vuoto">Nessuna value finita finora.</div>';
+    const dur = (x) => x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000);
+    const durate = righe.map(dur).sort((a, b) => a - b), med = durate.length ? durate[Math.floor(durate.length / 2)] : null;
+    const conClv = righe.filter((x) => x.clv != null), clvMedio = conClv.length ? conClv.reduce((s, x) => s + x.clv, 0) / conClv.length * 100 : null;
+    const pos = conClv.filter((x) => x.clv >= 0).length;
+    el.querySelector("#vf-righe").innerHTML = `<div class="piccolo" style="margin:6px 0 8px"><b>${righe.length}</b> value su ${vbSto.righe.length} · durata mediana ${du(med)}
+      · eventi chiusi ${righe.filter((x) => x.chiusa).length}, con CLV ${conClv.length}${clvMedio != null ? ` · CLV medio <b class="${clvMedio >= 0 ? "vb-su" : "vb-giu"}">${clvMedio >= 0 ? "+" : ""}${clvMedio.toFixed(2)}%</b> · positivi ${pos} su ${conClv.length} (${Math.round(pos / conClv.length * 100)}%)` : ""}</div>
+      ${righe.length ? `<div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">CLV alla chiusura</th><th>Variazione di probabilità</th><th>Qualità del movimento</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
+      ${righe.map((x) => `<tr data-k="s${x.trovata_ms}-${x.si}"><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.sport || "")} · ${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
+        <td class="num">${qq(x.goldbet)}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td><td class="num">${vbClv(x)}</td><td class="piccolo">${vbProb(x)}</td><td>${vbQualita(x)}</td><td>${vbChiusa(x)}</td>
+        <td class="num"><b>${du(dur(x))}</b></td><td class="num">${x.controlli || 0}</td><td class="piccolo">${vbMosseBreve(x)}</td><td class="piccolo">${t(x.motivo)}</td></tr>`).join("")}
+      </table></div>` : '<div class="vuoto">Nessuna value con questi filtri.</div>'}`;
+  };
+  const storicoValue = async (el) => {
+    if (vbSto.righe && Date.now() - vbSto.letto < 60000) return;
+    vbSto.letto = Date.now();
+    try {
+      const r = await fetch(vbStoUrl, {credentials: "same-origin", cache: "no-cache"});
+      if (!r.ok) { if (!vbSto.righe) el.innerHTML = '<div class="vuoto">Storico non ancora disponibile.</div>'; return; }
+      const righe = await r.json(), firma = `${righe.length}|${(righe[0] || {}).finita_ms}|${righe.filter((x) => x.clv != null).length}`;
+      if (firma === vbSto.firma) return;
+      const prima = !vbSto.righe; vbSto.righe = righe; vbSto.firma = firma;
+      const st = vbPrima();
+      if (prima || !el.querySelector("#vf-righe")) vbStoFiltri(el);
+      vbStoDisegna(el); vbDopo(st);
+    } catch (e) { /* rete assente: si riprova al prossimo giro */ }
   };
   function cartaValue(x, finita) {
     const base = x.carrello != null ? x.carrello : x.goldbet, ed = valore(base, x.nvp);
@@ -256,7 +323,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     document.getElementById("vive").innerHTML = (vive.length ? `<div class="carte">${vive.map((x) => cartaValue(x, false)).join("")}</div>`
       : '<div class="vuoto">Nessuna value giocabile in questo momento.</div>')
       ;
-    storicoValue(document.getElementById("storico"), finite);
+    storicoValue(document.getElementById("storico"));
 
     const per = {};
     (d.cali || []).filter((x) => x.dopo < x.prima && x.inizio_ms > adesso && !String(x.esito || "").startsWith("linea non quotata")).forEach((x) => { const k = x.numero || x.partita; if (!per[k] || pt(x) > pt(per[k])) per[k] = x; });
