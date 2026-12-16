@@ -20,6 +20,8 @@
 .vb-chiusa{display:inline-block;font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:8px;background:#2a2a2a;color:#ddd;white-space:nowrap}.vb-chiusa.gb{background:#13314a;color:#8fc7ff}.vb-chiusa.pin{background:#3a1d3f;color:#e3a3ff}.vb-chiusa b{color:#fff}
 .vb-q{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:8px;white-space:nowrap}.vb-q b{font-size:14px}.vb-q.q1{background:#2a2a2a;color:#9a9a9a}.vb-q.q2{background:#2c2a14;color:#e8d36b}.vb-q.q3{background:#123222;color:#5fdc9c}.vb-q.q4{background:#0f3d2a;color:#3ecf8e;font-weight:700}
 .vb-filtri{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 4px}.vb-filtri input,.vb-filtri select,.vb-filtri button{background:#1b1f27;color:inherit;border:1px solid #3a4150;border-radius:6px;padding:4px 6px;font:inherit;font-size:12.5px}.vb-filtri label{font-size:12.5px;opacity:.85}
+.vb-freccia{position:absolute;top:8px;right:10px;font-size:13px;font-weight:700;color:#ff6b6b;background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.35);border-radius:8px;padding:1px 7px;white-space:nowrap}
+.ca{position:relative}
 .vb-lista{display:flex;flex-direction:column;gap:4px}.vb-partita{border:1px solid #2e2e2e;border-radius:8px;background:#1a1a1a}.vb-partita>summary{cursor:pointer;padding:7px 10px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;list-style:none}.vb-partita>summary::-webkit-details-marker{display:none}.vb-partita[open]>summary{border-bottom:1px solid #2e2e2e}.vb-nome{font-weight:700}.vb-tenue{color:#8a8a8a;font-size:12px}.vb-destra{margin-left:auto;color:#8a8a8a;font-size:12px}.vb-pill{font-size:11px;padding:1px 7px;border-radius:9px;background:#2a2a2a;color:#aaa}.vb-pill.mossa{background:#3a2c12;color:#ffc46b}.vb-sotto{font-size:12px;color:#8a8a8a;margin:8px 10px 2px}.vb-tab{width:calc(100% - 20px);margin:0 10px 8px;border-collapse:collapse;font-size:12.5px}.vb-tab th,.vb-tab td{padding:4px 6px;border-bottom:1px solid #262626;text-align:left;vertical-align:top}.vb-tab th{color:#8a8a8a;font-weight:500}.vb-tab .n{text-align:right;white-space:nowrap}.vb-su{color:#3ecf8e}.vb-giu{color:#ff6b6b}.vb-vuota{color:#555;text-align:center}.vb-matrice td{min-width:120px}.vb-matrice th{white-space:nowrap}.vb-mosse{margin-top:6px;font-size:12px;border-top:1px dashed #333;padding-top:5px}.vb-mosse div{padding:1px 0}.vb-chi{font-size:11px;padding:0 6px;border-radius:8px;margin-right:4px}.vb-chi.gb{background:#13314a;color:#8fc7ff}.vb-chi.pin{background:#3a1d3f;color:#e3a3ff}
 .vuoto{font-size:13px;color:#878787;background:#1a1a1a;border:1px dashed #333;border-radius:10px;padding:12px}
 .pa{background:#1a1a1a;border:1px solid #262626;border-radius:12px;margin-bottom:10px;overflow:hidden}
@@ -137,6 +139,12 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     if (s.y < 5 || !s.ancora) return;
     const e = s.ancora.k.startsWith("#") ? document.getElementById(s.ancora.k.slice(1)) : document.querySelector(`[data-k="${CSS.escape(s.ancora.k.slice(2))}"]`);
     if (e) window.scrollBy(0, e.getBoundingClientRect().top - s.ancora.top);
+  };
+  // 16/12/2026, il titolare: «nelle card mostra con una freccia in alto a destra la percentuale di calo pinnacle»
+  const vbFreccia = (x) => {
+    if (!x.prima || !x.dopo || x.dopo >= x.prima) return "";
+    const p = (x.dopo / x.prima - 1) * 100;
+    return `<span class="vb-freccia" title="Pinnacle ${Number(x.prima).toFixed(2)} → ${Number(x.dopo).toFixed(2)}">↓ ${Math.abs(p).toFixed(1)}%</span>`;
   };
   const vbPosto = (x) => x.posto === "mossa" ? `<span class="vb-pill mossa">mossa${x.punteggio != null ? " · " + Number(x.punteggio).toFixed(1) : ""}</span>`
     : `<span class="vb-pill">rotazione</span>`;
@@ -266,7 +274,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
   };
   function cartaValue(x, finita) {
     const base = x.carrello != null ? x.carrello : x.goldbet, ed = valore(base, x.nvp);
-    return `<div class="ca ${finita ? "fin" : ed > 0 ? "si" : ""}">
+    return `<div class="ca ${finita ? "fin" : ed > 0 ? "si" : ""}">${vbFreccia(x)}
       <div class="t">${finita ? "finita " + dur(sec(x.finita_ms)) + " fa · durata " + dur(Math.round((x.finita_ms - x.trovata_ms) / 1000))
         : "trovata " + dur(sec(x.trovata_ms)) + " fa"} · ${via(x.inizio_ms)}</div>
       <div class="n">${t(x.partita)}</div><div class="t">${t(x.lega)}</div>
@@ -283,7 +291,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
 
   function cartaCalo(x) {
     const car = x.carrello, base = car && car.quota ? car.quota : x.goldbet, ed = valore(base, x.nvp);
-    return `<div class="ca ${ed > 0 ? "si" : ""}">
+    return `<div class="ca ${ed > 0 ? "si" : ""}">${vbFreccia(x)}
       <div class="t">${ora(x.t_ms)} · ${dur(sec(x.t_ms))} fa · ${via(x.inizio_ms)}</div>
       <div class="n">${t(x.partita)}</div><div class="t">${t(x.lega)}</div>
       <div class="sel">${t(x.selezione || x.cosa)}</div>
