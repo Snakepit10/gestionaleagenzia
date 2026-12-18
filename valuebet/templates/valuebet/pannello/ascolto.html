@@ -110,6 +110,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
   };
   const vbChiusa = (x) => {
     const mot = String(x.motivo || ""), m = (x.mosse || []).slice(-1)[0];
+    if (x.viva) return `<span class="vb-su"><b>● ancora giocabile</b></span>`;
     if (/iniziata|troppo/.test(mot)) return `<span class="vb-chiusa">⏱ partita iniziata</span>`;
     if (/selezione/.test(mot)) return `<span class="vb-chiusa gb">Goldbet ha chiuso la selezione</span>`;
     const riga = (chi, da, a) => { const p = (a / da - 1) * 100;
@@ -198,6 +199,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
   const vbStoUrl = location.pathname.startsWith("/valuebet") ? "/valuebet/dati/ascolto_storico/" : "/api/storico";
   const vbChiusaDa = (x) => {
     const mot = String(x.motivo || ""), m = (x.mosse || []).slice(-1)[0];
+    if (x.viva) return "viva";
     if (/iniziata|troppo/.test(mot)) return "iniziata";
     if (/selezione/.test(mot)) return "gb_chiusa";
     if (m) return m.chi.startsWith("Goldbet") ? "gb" : "pin";
@@ -223,7 +225,8 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       ${sel("vf-periodo", [["", "Tutto il periodo"], ["oggi", "Oggi"], ["24", "Ultime 24 ore"], ["168", "Ultimi 7 giorni"]])}
       ${sel("vf-evento", [["", "Eventi chiusi e da giocare"], ["chiusi", "Solo eventi chiusi"], ["aperti", "Solo da giocare"]])}
       ${sel("vf-clv", [["", "CLV: tutti"], ["pos", "CLV positivo"], ["neg", "CLV negativo"], ["senza", "Chiusi senza CLV"]])}
-      ${sel("vf-chiusa", [["", "Chiusa da: tutti"], ["gb", "Goldbet ha abbassato"], ["pin", "Pinnacle (NVP) si è mossa"], ["gb_chiusa", "Goldbet ha chiuso la selezione"], ["iniziata", "Partita iniziata"], ["altro", "Non chiaro"]])}
+      ${sel("vf-chiusa", [["", "Chiusa da: tutti"], ["gb", "Goldbet ha abbassato"], ["pin", "Pinnacle (NVP) si è mossa"], ["gb_chiusa", "Goldbet ha chiuso la selezione"], ["iniziata", "Partita iniziata"], ["altro", "Non chiaro"], ["viva", "Ancora giocabile"]])}
+      ${sel("vf-viva", [["", "Giocabili e finite"], ["si", "Solo ancora giocabili"], ["no", "Solo finite"]])}
       ${sel("vf-calo", [["", "Con e senza calo"], ["si", "Con calo di Pinnacle"], ["no", "Senza calo"]])}
       ${sel("vf-qualita", [["", "Qualità: tutte"], ["1", "da medio (1+)"], ["3", "da buono (3+)"], ["6", "solo forte (6+)"]])}
       <label>Value al via da <input id="vf-value" type="number" step="0.5" min="0" style="width:60px">%</label>
@@ -248,6 +251,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
         if (!p || (peso[x.stato] || 0) > (peso[p.stato] || 0)) scelta.set(x.si, x); }
       scelta.forEach((x) => prime.add(x)); }
     const righe = vbSto.righe.filter((x) => (!v("vf-doppi") || prime.has(x))
+      && (!v("vf-viva") || (v("vf-viva") === "si") === !!x.viva)
       && (isNaN(dmin) || durS(x) >= dmin) && (isNaN(dmax) || durS(x) <= dmax)
       && (!v("vf-stato") || x.stato === v("vf-stato"))
       && (!v("vf-esito") || (v("vf-esito") === "si" ? !!x.esito : v("vf-esito") === "no" ? !x.esito : x.esito === v("vf-esito"))) &&
@@ -271,7 +275,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const statoDi = (x) => { const c = {giocata: "vb-su", rifiutata: "vb-giu"}[x.stato] || "vb-tenue";
       return `<span class="${c}">${t(x.stato || "–")}</span>${x.esito ? `<div class="piccolo">${t(x.esito)}</div>` : ""}`; };
     const roiDi = (x) => x.roi == null ? `<span class="vb-tenue">–</span>` : `<b class="${x.roi >= 0 ? "vb-su" : "vb-giu"}" title="${x.stato === "giocata" ? "giocata vera: utile / importo" : "sulla carta a 1 € alla quota Goldbet della value"}">${x.roi >= 0 ? "+" : ""}${(x.roi * 100).toFixed(0)}%</b>`;
-    el.querySelector("#vf-righe").innerHTML = `<div class="piccolo" style="margin:6px 0 8px"><b>${righe.length}</b> value su ${vbSto.righe.length} · durata mediana ${du(med)}
+    el.querySelector("#vf-righe").innerHTML = `<div class="piccolo" style="margin:6px 0 8px"><b>${righe.length}</b> value su ${vbSto.righe.length} · ancora giocabili <b>${righe.filter((x) => x.viva).length}</b> · durata mediana ${du(med)}
       · eventi chiusi ${righe.filter((x) => x.chiusa).length}, con CLV ${conClv.length}${clvMedio != null ? ` · CLV medio <b class="${clvMedio >= 0 ? "vb-su" : "vb-giu"}">${clvMedio >= 0 ? "+" : ""}${clvMedio.toFixed(2)}%</b> · positivi ${pos} su ${conClv.length} (${Math.round(pos / conClv.length * 100)}%)` : ""}
       ${roiMedio != null ? ` · ROI ${pc(roiMedio)} su ${conRoi.length} con esito (${conRoi.reduce((s, x) => s + x.roi, 0) >= 0 ? "+" : ""}${conRoi.reduce((s, x) => s + x.roi, 0).toFixed(1)} unità)` : " · ROI: nessun esito"}${roiVero != null ? ` · giocate vere ${vere.length}, ROI ${pc(roiVero)}` : ""}</div>
       <div class="piccolo vb-tenue" style="margin-bottom:6px">ROI: per le giocate vere utile / importo; per le altre sulla carta a 1 € alla quota Goldbet della value, dall'esito della stessa selezione. Stato e ROI vero stanno solo sulla riga da cui è nato l'ordine. Una selezione ripetuta conta a ogni riga sulla carta: per contarla una volta scegli «Senza doppioni».</div>
@@ -287,7 +291,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     try {
       const r = await fetch(vbStoUrl, {credentials: "same-origin", cache: "no-cache"});
       if (!r.ok) { if (!vbSto.righe) el.innerHTML = '<div class="vuoto">Storico non ancora disponibile.</div>'; return; }
-      const righe = await r.json(), firma = `${righe.length}|${(righe[0] || {}).finita_ms}|${righe.filter((x) => x.clv != null).length}|${righe.filter((x) => x.roi != null).length}|${righe.filter((x) => x.stato === "giocata").length}`;
+      const righe = await r.json(), firma = `${righe.length}|${(righe[0] || {}).finita_ms}|${righe.filter((x) => x.clv != null).length}|${righe.filter((x) => x.roi != null).length}|${righe.filter((x) => x.stato === "giocata").length}|${righe.filter((x) => x.viva).map((x) => x.si + ":" + x.durata_s).join(",")}`;
       if (firma === vbSto.firma) return;
       const prima = !vbSto.righe; vbSto.righe = righe; vbSto.firma = firma;
       const st = vbPrima();
