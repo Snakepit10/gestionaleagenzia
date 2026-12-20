@@ -237,9 +237,21 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       ${sel("vf-stato", [["", "Stato: tutti"], ["giocata", "Giocata"], ["rifiutata", "Rifiutata"], ["scartata", "Scartata prima della conferma"], ["non tentata", "Non tentata"], ["altra riga", "Ordine su un'altra riga"], ["senza ordine", "Senza ordine"]])}
       ${sel("vf-esito", [["", "Esito: tutti"], ["si", "Con esito"], ["vinta", "Vinte"], ["persa", "Perse"], ["no", "Senza esito"]])}
       ${sel("vf-doppi", [["", "Tutte le righe"], ["una", "Senza doppioni (una per selezione)"]])}
-      <button id="vf-azzera" type="button">Azzera</button></div><div id="vf-righe"></div>`;
+      <button id="vf-azzera" type="button">Azzera</button></div>
+      <details id="vf-strat" style="margin:8px 0;border:1px solid #2e2e2e;border-radius:8px;padding:8px 10px"><summary style="cursor:pointer"><b>Crea strategia da questi filtri</b> <span class="piccolo">· in prova, conta da adesso</span></summary>
+        <div id="vf-strat-cond" style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:8px 0;word-break:break-word"></div>
+        <div id="vf-strat-nota" class="piccolo" style="margin:0 0 8px"></div>
+        <label>Titolo <input id="vf-strat-titolo" type="text" maxlength="120" placeholder="es. quota da 2, entro 2 ore, value 2%" style="width:320px;max-width:70%"></label>
+        <button id="vf-strat-crea" type="button" class="btn">Crea in prova</button>
+        <div class="piccolo" style="margin-top:6px">Nasce spenta: per giocarla accendi tu l'interruttore nella pagina Strategie. Vale per le value dell'Ascolto, singole, prematch.</div></details>
+      <div id="vf-righe"></div>`;
     el.querySelectorAll("input, select").forEach((e) => e.addEventListener("input", () => vbStoDisegna(el)));
     el.querySelector("#vf-azzera").onclick = () => { el.querySelectorAll("input, select").forEach((e) => { e.value = ""; }); vbStoDisegna(el); };
+    el.querySelector("#vf-strat-crea").onclick = () => {
+      const m = document.getElementById("vb-form-strategia"), c = vbStrategia(el), titolo = el.querySelector("#vf-strat-titolo").value.trim();
+      if (titolo.length < 3) { alert("Scrivi un titolo di almeno 3 lettere."); return; }
+      if (!confirm("Creare la strategia in prova (non gioca)?\n\n" + c.condizione)) return;
+      m.titolo.value = titolo; m.condizione.value = c.condizione; m.submit(); };
   };
   // 20/12/2026, il titolare: «sotto i filtri indicami per i dati filtrati» CLV con errore e intervallo, test t, % che
   // batte la chiusura, edge, ROI, p-value Monte Carlo date le quote, drawdown massimo, campione necessario.
@@ -307,7 +319,27 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       <div class="piccolo vb-tenue" style="margin-top:4px">Numeri sul passato, sulle righe filtrate. Le value della stessa partita si muovono insieme: guarda la z «per partita», più severa del test t. Il campione necessario vale se media e dispersione restano quelle di adesso. Più filtri provi, più è facile trovare un numero buono per caso.</div></div>`;
     return vbStatMemo.h;
   };
+  // 20/12/2026, il titolare: «possiamo creare strategie dai filtri dello storico?». Solo i filtri noti PRIMA della giocata
+  // diventano condizione (quota, minuti al via, limite, calo, value, sport); gli altri si elencano e restano fuori.
+  const vbStrategia = (el) => {
+    const v = (id) => (el.querySelector("#" + id) || {}).value || "", n = (id) => parseFloat(v(id));
+    const c = ["s.modo = 'PM'", "s.tipo = 'singola'", "s.servizio = 'ascolto'"], num = (x) => String(Math.round(x * 10000) / 10000);
+    const tra = (col, lo, hi, k = 1) => { if (!isNaN(lo)) c.push(`${col} >= ${num(lo * k)}`); if (!isNaN(hi)) c.push(`${col} <= ${num(hi * k)}`); };
+    const sport = {Football: "CAL", Basketball: "BAS", Tennis: "TEN"}[v("vf-sport")], fuori = [];
+    if (v("vf-sport")) { if (sport) c.push(`s.sport = '${sport}'`); else fuori.push("sport"); }
+    tra("s.quota_gb", n("vf-qmin"), n("vf-qmax")); tra("s.min_al_via", n("vf-amin"), n("vf-amax")); tra("s.limite_pin", n("vf-lmin"), n("vf-lmax"));
+    tra("s.edge", n("vf-value"), NaN, 0.01);
+    if (v("vf-calo") === "si") c.push("s.calo = 1"); if (v("vf-calo") === "no") c.push("s.calo IS NOT 1");
+    [["vf-dmin", "durata"], ["vf-dmax", "durata"], ["vf-stato", "stato"], ["vf-esito", "esito"], ["vf-clv", "CLV"], ["vf-chiusa", "chiusa da"], ["vf-viva", "giocabili o finite"],
+      ["vf-evento", "eventi chiusi"], ["vf-qualita", "qualità"], ["vf-testo", "testo cercato"], ["vf-periodo", "periodo"]].forEach(([id, nome]) => { if (v(id) && !fuori.includes(nome)) fuori.push(nome); });
+    return {condizione: c.join(" AND "), fuori, filtri: c.length - 3};
+  };
   const vbStoDisegna = (el) => {
+    { const c = vbStrategia(el), a = el.querySelector("#vf-strat-cond"), b = el.querySelector("#vf-strat-nota");
+      if (a) a.textContent = c.condizione;
+      if (b) b.innerHTML = (c.filtri ? "" : "Nessun filtro che si conosce prima della giocata: così sarebbe «tutte le value dell'Ascolto». ")
+        + (c.fuori.length ? `<span class="vb-giu">Non entrano nella strategia, perché si conoscono solo dopo o non hanno una colonna: ${c.fuori.join(", ")}.</span> ` : "")
+        + "«Senza doppioni» non serve: le puntate giocano una selezione una volta sola."; }
     const v = (id) => (el.querySelector("#" + id) || {}).value || "";
     const testo = v("vf-testo").trim().toLowerCase(), adesso = Date.now(), per = v("vf-periodo"), vmin = parseFloat(v("vf-value"));
     const da = per === "oggi" ? new Date().setHours(0, 0, 0, 0) : per ? adesso - Number(per) * 3600000 : 0;
@@ -462,4 +494,6 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
   leggi(); setInterval(leggi, 10000);
 })();
 </script>
+<form id="vb-form-strategia" method="post" action="{% url 'valuebet:strategia_nuova' %}" style="display:none">{% csrf_token %}
+<input type="hidden" name="titolo"><input type="hidden" name="condizione"><input type="hidden" name="indietro" value="{{ request.get_full_path }}"></form>
 {% endblock %}

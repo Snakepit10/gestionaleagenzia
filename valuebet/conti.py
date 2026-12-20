@@ -827,7 +827,7 @@ def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None, 
 # caratteri, rendiamolo più user friendly». È il contrario di `condizione_da_filtri`: ciò che non è un filtro del pannello
 # resta come «condizione in più», scritta a parole, e passa intatta alla versione nuova.
 NOMI_COLONNE = {
-    's.limite_pin': 'limite Pinnacle al segnale', 's.pin_limite': 'limite Pinnacle (sito)', 'o.caldo': 'momento caldo',
+    's.limite_pin': 'limite Pinnacle al segnale', 's.min_al_via': 'minuti al via', 's.pin_limite': 'limite Pinnacle (sito)', 'o.caldo': 'momento caldo',
     's.quota_gb': 'quota Goldbet', 'o.quota_chiesta': 'quota', 's.pct_surebet': 'value al segnale %', 's.calo_pct': 'calo Pinnacle (punti)',
     's.quota_sharp': 'quota sharp', 's.calo_prob': 'calo Pinnacle (punti)', 'o.dall_punto_ms': 'ms dall\'ultimo punto',
     'o.punteggio_ml': 'punteggio ML', 'o.punteggio_valore': 'punteggio valore', 'o.punteggio_scende': 'punteggio «scende»',
