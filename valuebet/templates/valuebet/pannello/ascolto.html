@@ -246,6 +246,9 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
         <div class="piccolo" style="margin-top:6px">Nasce spenta: per giocarla accendi tu l'interruttore nella pagina Strategie. Vale per le value dell'Ascolto, singole, prematch.</div></details>
       <div id="vf-righe"></div>`;
     el.querySelectorAll("input, select").forEach((e) => e.addEventListener("input", () => vbStoDisegna(el)));
+    el.addEventListener("input", (e) => { if (e.target.id !== "vf-puntata") return; const p = parseFloat(e.target.value);
+      try { if (p > 0) localStorage.setItem("vbPuntata", String(p)); } catch (err) {}
+      const corpo = el.querySelector("#vf-proiezione"); if (corpo) corpo.innerHTML = vbProjCorpo(p); });
     el.querySelector("#vf-azzera").onclick = () => { el.querySelectorAll("input, select").forEach((e) => { e.value = ""; }); vbStoDisegna(el); };
     el.querySelector("#vf-strat-crea").onclick = () => {
       const m = document.getElementById("vb-form-strategia"), c = vbStrategia(el), titolo = el.querySelector("#vf-strat-titolo").value.trim();
@@ -256,6 +259,29 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
   // 20/12/2026, il titolare: «sotto i filtri indicami per i dati filtrati» CLV con errore e intervallo, test t, % che
   // batte la chiusura, edge, ROI, p-value Monte Carlo date le quote, drawdown massimo, campione necessario.
   // CLV = quota Goldbet / NVP di chiusura di Pinnacle − 1: è già senza margine, quindi è l'edge misurato alla chiusura.
+  // 20/12/2026, il titolare: «in fondo la tabella metti una previsione mensile trimestre semestre e annuale della
+  // selezione con un importo di puntata inseribile». Value al giorno della selezione × puntata × CLV media; l'intervallo
+  // somma la fortuna degli esiti (varianza di una giocata a quota q: q − 1) e l'incertezza sulla CLV.
+  let vbProj = null;
+  const vbProjCorpo = (puntata) => { const p = vbProj; if (!p || !(puntata > 0)) return "";
+    const eur = (x) => (x < 0 ? "−" : "") + Math.abs(Math.round(x)).toLocaleString("it-IT") + " €", segno = (x) => (x > 0 ? "+" : "") + eur(x);
+    return [["Mese", 30], ["Trimestre", 91], ["Semestre", 182], ["Anno", 365]].map(([nome, g]) => { const n = p.alGiorno * g, giocato = n * puntata, atteso = giocato * p.m,
+      sd = puntata * Math.sqrt(n * p.varianza + n * n * p.es * p.es);
+      return `<tr><td><b>${nome}</b></td><td class="num">${Math.round(n).toLocaleString("it-IT")}</td><td class="num">${eur(giocato)}</td><td class="num"><b class="${atteso >= 0 ? "vb-su" : "vb-giu"}">${segno(atteso)}</b></td><td class="num">da ${segno(atteso - 1.96 * sd)} a ${segno(atteso + 1.96 * sd)}</td></tr>`; }).join(""); };
+  const vbProiezione = (righe, da) => {
+    const conClv = righe.filter((x) => x.clv != null); vbProj = null;
+    if (conClv.length < 2 || !vbSto.righe.length) return "";
+    const m = conClv.reduce((s, x) => s + x.clv, 0) / conClv.length, es = Math.sqrt(conClv.reduce((s, x) => s + (x.clv - m) ** 2, 0) / (conClv.length - 1) / conClv.length);
+    const quote = righe.filter((x) => x.goldbet > 1), varianza = quote.length ? quote.reduce((s, x) => s + x.goldbet - 1, 0) / quote.length : 1;
+    let t0 = Infinity, t1 = 0; for (const x of vbSto.righe) { if (x.trovata_ms < t0) t0 = x.trovata_ms; if (x.trovata_ms > t1) t1 = x.trovata_ms; }
+    const giorni = Math.max(1, (t1 - Math.max(t0, da || 0)) / 86400000);
+    vbProj = {m, es, varianza, alGiorno: righe.length / giorni};
+    let puntata = 50; try { puntata = parseFloat(localStorage.getItem("vbPuntata")) || 50; } catch (e) {}
+    return `<div class="tabella" style="margin:6px 0 10px"><div style="margin:2px 0 6px"><b>Previsione della selezione</b> · puntata <input id="vf-puntata" type="number" min="1" step="1" value="${puntata}" style="width:80px"> € a giocata
+      <span class="piccolo vb-tenue">· ${(righe.length / giorni).toFixed(1)} value al giorno (${righe.length} in ${giorni.toFixed(1)} giorni) · CLV media ${(m * 100).toFixed(2)}%</span></div>
+      <table><tr><th>Periodo</th><th class="num">Giocate</th><th class="num">Giocato</th><th class="num">Utile atteso</th><th class="num">Intervallo al 95%</th></tr><tbody id="vf-proiezione">${vbProjCorpo(puntata)}</tbody></table>
+      <div class="piccolo vb-tenue" style="margin-top:4px">Utile atteso = giocate × puntata × CLV media: vale se ogni value della selezione viene giocata e presa alla quota vista, e se il ritmo e la CLV restano quelli di adesso. L'intervallo conta la fortuna degli esiti e l'incertezza sulla CLV. Per un numero realistico usa «Senza doppioni» e «Durata da 10 s»: le value che spariscono prima non si riescono a prendere. Su periodi lunghi il conto può essere limitato da Goldbet prima di arrivare a questi volumi.</div></div>`;
+  };
   const vbStatMemo = {k: "", h: ""};
   const vbStat = (righe) => {
     const conClv = righe.filter((x) => x.clv != null), conRoi = righe.filter((x) => x.roi != null).sort((a, b) => a.trovata_ms - b.trovata_ms);
@@ -376,6 +402,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     return {condizione: c.join(" AND "), fuori, filtri: c.length - 3};
   };
   const vbStoDisegna = (el) => {
+    if (document.activeElement && document.activeElement.id === "vf-puntata") return;   // si sta scrivendo la puntata: non si ridisegna sotto le dita
     { const c = vbStrategia(el), a = el.querySelector("#vf-strat-cond"), b = el.querySelector("#vf-strat-nota");
       if (a) a.textContent = c.condizione;
       if (b) b.innerHTML = (c.filtri ? "" : "Nessun filtro che si conosce prima della giocata: così sarebbe «tutte le value dell'Ascolto». ")
@@ -427,6 +454,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       ${roiMedio != null ? ` · ROI ${pc(roiMedio)} su ${conRoi.length} con esito (${conRoi.reduce((s, x) => s + x.roi, 0) >= 0 ? "+" : ""}${conRoi.reduce((s, x) => s + x.roi, 0).toFixed(1)} unità)` : " · ROI: nessun esito"}${roiVero != null ? ` · giocate vere ${vere.length}, ROI ${pc(roiVero)}` : ""}</div>
       <div class="piccolo vb-tenue" style="margin-bottom:6px">ROI: per le giocate vere utile / importo; per le altre sulla carta a 1 € alla quota Goldbet della value, dall'esito della stessa selezione. Stato e ROI vero stanno solo sulla riga da cui è nato l'ordine. Una selezione ripetuta conta a ogni riga sulla carta: per contarla una volta scegli «Senza doppioni».</div>
       ${vbStat(righe)}
+      ${vbProiezione(righe, da)}
       ${righe.length ? `<div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num" title="quanto mancava all'inizio quando la value è stata trovata">Al via</th><th class="num" title="puntata massima di Pinnacle sulla linea">Limite</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">CLV alla chiusura</th><th>Stato</th><th class="num">ROI</th><th>Variazione di probabilità</th><th>Qualità del movimento</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
       ${righe.map((x) => `<tr data-k="s${x.trovata_ms}-${x.si}"><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.sport || "")} · ${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
         <td class="num">${qq(x.goldbet)}</td><td class="num">${alVia(x) == null ? "–" : du(Math.max(0, Math.round(alVia(x) * 60)))}</td><td class="num">${x.limite ? Math.round(x.limite).toLocaleString("it-IT") : "–"}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td><td class="num">${vbClv(x)}</td><td>${statoDi(x)}</td><td class="num">${roiDi(x)}</td><td class="piccolo">${vbProb(x)}</td><td>${vbQualita(x)}</td><td>${vbChiusa(x)}</td>
