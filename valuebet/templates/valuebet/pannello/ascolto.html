@@ -236,7 +236,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       <label>Durata da <input id="vf-dmin" type="number" step="1" min="0" style="width:60px"> a <input id="vf-dmax" type="number" step="1" min="0" style="width:60px"> s</label>
       ${sel("vf-stato", [["", "Stato: tutti"], ["giocata", "Giocata"], ["rifiutata", "Rifiutata"], ["scartata", "Scartata prima della conferma"], ["non tentata", "Non tentata"], ["altra riga", "Ordine su un'altra riga"], ["senza ordine", "Senza ordine"]])}
       ${sel("vf-esito", [["", "Esito: tutti"], ["si", "Con esito"], ["vinta", "Vinte"], ["persa", "Perse"], ["no", "Senza esito"]])}
-      ${sel("vf-doppi", [["", "Tutte le righe"], ["una", "Senza doppioni (una per selezione)"]])}
+      ${sel("vf-doppi", [["", "Tutte le righe"], ["una", "Senza doppioni (una per selezione)"], ["mercato", "Una per partita e mercato"], ["partita", "Una per partita"]])}
       <button id="vf-azzera" type="button">Azzera</button></div>
       <details id="vf-strat" style="margin:8px 0;border:1px solid #2e2e2e;border-radius:8px;padding:8px 10px"><summary style="cursor:pointer"><b>Crea strategia da questi filtri</b> <span class="piccolo">· in prova, conta da adesso</span></summary>
         <div id="vf-strat-cond" style="font-family:monospace;font-size:12px;color:#d8d8d8;margin:8px 0;word-break:break-word"></div>
@@ -280,7 +280,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     return `<div class="tabella" style="margin:6px 0 10px"><div style="margin:2px 0 6px"><b>Previsione della selezione</b> · puntata <input id="vf-puntata" type="number" min="1" step="1" value="${puntata}" style="width:80px"> € a giocata
       <span class="piccolo vb-tenue">· ${(righe.length / giorni).toFixed(1)} value al giorno (${righe.length} in ${giorni.toFixed(1)} giorni) · CLV media ${(m * 100).toFixed(2)}%</span></div>
       <table><tr><th>Periodo</th><th class="num">Giocate</th><th class="num">Giocato</th><th class="num">Utile atteso</th><th class="num">Intervallo al 95%</th></tr><tbody id="vf-proiezione">${vbProjCorpo(puntata)}</tbody></table>
-      <div class="piccolo vb-tenue" style="margin-top:4px">Utile atteso = giocate × puntata × CLV media: vale se ogni value della selezione viene giocata e presa alla quota vista, e se il ritmo e la CLV restano quelli di adesso. L'intervallo conta la fortuna degli esiti e l'incertezza sulla CLV. Per un numero realistico usa «Senza doppioni» e «Durata da 10 s»: le value che spariscono prima non si riescono a prendere. Su periodi lunghi il conto può essere limitato da Goldbet prima di arrivare a questi volumi.</div></div>`;
+      <div class="piccolo vb-tenue" style="margin-top:4px">Utile atteso = giocate × puntata × CLV media: vale se ogni value della selezione viene giocata e presa alla quota vista, e se il ritmo e la CLV restano quelli di adesso. L'intervallo conta la fortuna degli esiti e l'incertezza sulla CLV. Per un numero realistico usa «Una per partita e mercato» e «Durata da 10 s»: le value che spariscono prima non si riescono a prendere. Su periodi lunghi il conto può essere limitato da Goldbet prima di arrivare a questi volumi.</div></div>`;
   };
   const vbStatMemo = {k: "", h: ""};
   const vbStat = (righe) => {
@@ -423,7 +423,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       for (let i = vbSto.righe.length - 1; i >= 0; i--) { const x = vbSto.righe[i], p = scelta.get(x.si);
         if (!p || (peso[x.stato] || 0) > (peso[p.stato] || 0)) scelta.set(x.si, x); }
       scelta.forEach((x) => prime.add(x)); }
-    const righe = vbSto.righe.filter((x) => (!v("vf-doppi") || prime.has(x))
+    let righe = vbSto.righe.filter((x) => (!v("vf-doppi") || prime.has(x))
       && (!v("vf-viva") || (v("vf-viva") === "si") === !!x.viva)
       && fascia(x.goldbet, qmin, qmax) && fascia(alVia(x), amin, amax) && fascia(x.limite || null, lmin, lmax)
       && (isNaN(dmin) || durS(x) >= dmin) && (isNaN(dmax) || durS(x) <= dmax)
@@ -437,6 +437,15 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       && (!v("vf-calo") || (v("vf-calo") === "si") === (vbPt(x.prima, x.dopo) != null))
       && (!v("vf-qualita") || (vbVoto(x) ?? -1) >= Number(v("vf-qualita")))
       && (isNaN(vmin) || (x.edge_al_via ?? -1) * 100 >= vmin));
+    // 20/12/2026, il titolare: «vedo partite ripetute anche se è selezionato senza doppioni». Le linee vicine della stessa
+    // partita (+7.5, +8.5, +9.5) sono selezioni diverse ma vincono e perdono insieme, e le puntate ne giocano una per
+    // partita e mercato. Tra le righe che passano i filtri si tiene quella giocata, se no la prima trovata.
+    if (v("vf-doppi") === "partita" || v("vf-doppi") === "mercato") {
+      const peso = {giocata: 4, rifiutata: 3, scartata: 2, "non tentata": 1}, scelta = new Map(), perMercato = v("vf-doppi") === "mercato";
+      const mercato = (x) => ((String(x.selezione || "").match(/\(([^)]*)\)\s*$/) || [])[1] || "");
+      for (const x of righe) { const k = `${x.partita}|${x.inizio_ms || ""}` + (perMercato ? "|" + mercato(x) : ""), p = scelta.get(k), a = peso[x.stato] || 0, b = p ? peso[p.stato] || 0 : -1;
+        if (!p || a > b || (a === b && ((x.trovata_ms || 0) < (p.trovata_ms || 0) || (x.trovata_ms === p.trovata_ms && (x.edge_al_via || 0) > (p.edge_al_via || 0))))) scelta.set(k, x); }
+      const tieni = new Set(scelta.values()); righe = righe.filter((x) => tieni.has(x)); }
     const qq = (x) => x == null ? "–" : Number(x).toFixed(2), du = (s) => s == null ? "–" : s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
     const oo = (ms) => new Date(ms).toLocaleString("it-IT", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"});
     const dur = (x) => x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000);
@@ -452,7 +461,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     el.querySelector("#vf-righe").innerHTML = `<div class="piccolo" style="margin:6px 0 8px"><b>${righe.length}</b> value su ${vbSto.righe.length} · ancora giocabili <b>${righe.filter((x) => x.viva).length}</b> · durata mediana ${du(med)}
       · eventi chiusi ${righe.filter((x) => x.chiusa).length}, con CLV ${conClv.length}${clvMedio != null ? ` · CLV medio <b class="${clvMedio >= 0 ? "vb-su" : "vb-giu"}">${clvMedio >= 0 ? "+" : ""}${clvMedio.toFixed(2)}%</b> · positivi ${pos} su ${conClv.length} (${Math.round(pos / conClv.length * 100)}%)` : ""}
       ${roiMedio != null ? ` · ROI ${pc(roiMedio)} su ${conRoi.length} con esito (${conRoi.reduce((s, x) => s + x.roi, 0) >= 0 ? "+" : ""}${conRoi.reduce((s, x) => s + x.roi, 0).toFixed(1)} unità)` : " · ROI: nessun esito"}${roiVero != null ? ` · giocate vere ${vere.length}, ROI ${pc(roiVero)}` : ""}</div>
-      <div class="piccolo vb-tenue" style="margin-bottom:6px">ROI: per le giocate vere utile / importo; per le altre sulla carta a 1 € alla quota Goldbet della value, dall'esito della stessa selezione. Stato e ROI vero stanno solo sulla riga da cui è nato l'ordine. Una selezione ripetuta conta a ogni riga sulla carta: per contarla una volta scegli «Senza doppioni».</div>
+      <div class="piccolo vb-tenue" style="margin-bottom:6px">ROI: per le giocate vere utile / importo; per le altre sulla carta a 1 € alla quota Goldbet della value, dall'esito della stessa selezione. Stato e ROI vero stanno solo sulla riga da cui è nato l'ordine. Una selezione ripetuta conta a ogni riga sulla carta: per contarla una volta scegli «Senza doppioni». Le linee vicine della stessa partita vincono e perdono insieme: «Una per partita e mercato» ne tiene una sola, come fanno le puntate.</div>
       ${vbStat(righe)}
       ${vbProiezione(righe, da)}
       ${righe.length ? `<div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num" title="quanto mancava all'inizio quando la value è stata trovata">Al via</th><th class="num" title="puntata massima di Pinnacle sulla linea">Limite</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">CLV alla chiusura</th><th>Stato</th><th class="num">ROI</th><th>Variazione di probabilità</th><th>Qualità del movimento</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
