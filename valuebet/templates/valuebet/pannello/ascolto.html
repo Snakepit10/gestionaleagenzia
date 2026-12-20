@@ -264,9 +264,12 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const nn = (n) => n.toLocaleString("it-IT");
     const serve = (o) => !o ? "–" : o.serve == null ? "la media non è positiva: non diventa significativa in positivo" :
       o.serve <= o.n ? `${nn(o.serve)}: già raggiunto (ne hai ${nn(o.n)})` : `${nn(o.serve)}: ne mancano ${nn(o.serve - o.n)} (ne hai ${nn(o.n)})`;
-    const voci = [];
+    const voci = [], parti = [];      // parti del punteggio di sintesi: [nome, punti presi, punti in palio]
+    const lim = (x) => Math.max(0, Math.min(1, x));
     if (c) {
       const batte = conClv.filter((x) => x.clv > 0).length, conValue = righe.filter((x) => x.edge_al_via != null);
+      parti.push(["CLV certa (z per partita)", 35 * lim(c.zp / 3), 35], ["CLV grande", 15 * lim(c.m / 0.03), 15], ["batte la chiusura", 10 * lim((batte / c.n - 0.5) / 0.15), 10],
+        ["campione", 10 * Math.min(lim(c.n / 300), lim(c.partite / 60)), 10]);
       voci.push(["CLV media contro la chiusura senza margine", `${col(c.m, pct(c.m))} su ${nn(c.n)} value · errore standard ${(c.es * 100).toFixed(2)}% · intervallo al 95% da ${pct(c.lo)} a ${pct(c.hi)}`]);
       voci.push(["Test t della CLV contro zero", `t = ${col(c.t, c.t.toFixed(2))}, p = ${pv(pDue(c.t))} · contando una volta ogni partita (${nn(c.partite)}): z = ${col(c.zp, c.zp.toFixed(2))}, p = ${pv(pDue(c.zp))}`]);
       voci.push(["Giocate che battono la chiusura", `<b>${(batte / c.n * 100).toFixed(1)}%</b> (${nn(batte)} su ${nn(c.n)})`]);
@@ -281,13 +284,22 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       const gioco = conRoi.filter((x) => x.roi !== 0 && x.goldbet > 1), vero = gioco.reduce((s, x) => s + x.roi, 0), prove = Math.max(1000, Math.min(10000, Math.floor(4e6 / Math.max(1, gioco.length))));
       let sopra = 0, fuori = 0;
       for (let i = 0; i < prove; i++) { let u = 0; for (const x of gioco) u += caso() < 1 / x.goldbet ? x.goldbet - 1 : -1; if (u >= vero) sopra++; if (Math.abs(u) >= Math.abs(vero)) fuori++; }
+      if (gioco.length) parti.push(["risultati contro le quote", 20 * lim((0.5 - (sopra + 1) / (prove + 1)) / 0.45), 20]);
       voci.push(["P-value dei risultati date le quote (Monte Carlo)", gioco.length ? `<b>${pv((sopra + 1) / (prove + 1))}</b> a una coda (utile almeno così alto per caso) · ${pv((fuori + 1) / (prove + 1))} a due code · ${nn(prove)} simulazioni su ${nn(gioco.length)} giocate, ognuna vinta con probabilità 1 / quota` : "–"]);
       let cima = 0, somma = 0, calo = 0, dal = null, al = null, inizio = null;
       for (const x of conRoi) { somma += x.roi; if (somma > cima) { cima = somma; inizio = x.trovata_ms; } if (cima - somma > calo) { calo = cima - somma; dal = inizio; al = x.trovata_ms; } }
       const gg = (ms) => ms ? new Date(ms).toLocaleDateString("it-IT", {day: "2-digit", month: "2-digit"}) : "inizio";
+      parti.push(["drawdown", 10 * lim((2 - calo / (r.sd * Math.sqrt(r.n) || 1)) / 1.5), 10]);
       voci.push(["Drawdown massimo", calo ? `<b class="vb-giu">−${calo.toFixed(1)} unità</b> (dal ${gg(dal)} al ${gg(al)}), a 1 unità per giocata in ordine di tempo` : "nessuno"]);
     }
     voci.push(["Campione necessario (95%)", `CLV: ${serve(c)}<br>ROI: ${serve(r)}`]);
+    const palio = parti.reduce((a, p) => a + p[2], 0), voto = palio ? Math.round(parti.reduce((a, p) => a + p[1], 0) / palio * 100) : null;
+    if (voto != null) {
+      const negativa = c && c.m < 0 && c.zp <= -2, giudizio = negativa ? "negativo" : voto >= 75 ? "forte" : voto >= 55 ? "buono" : voto >= 40 ? "incerto" : "debole";
+      const tinta = negativa || voto < 40 ? "#ff6b6b" : voto >= 55 ? "#3ecf8e" : "#ffc46b";
+      voci.unshift(["Punteggio di sintesi", `<span style="font-size:20px;font-weight:700;color:${tinta}">${voto} / 100 · ${giudizio}</span>${palio < 100 ? ` <span class="vb-tenue">(solo su ${palio} punti: ${c ? "mancano gli esiti" : "manca la CLV"})</span>` : ""}
+        <div class="piccolo vb-tenue">${parti.map((p) => `${p[0]} ${Math.round(p[1])}/${p[2]}`).join(" · ")}</div>`]);
+    }
     vbStatMemo.k = chiave;
     vbStatMemo.h = `<div class="tabella" style="margin:6px 0 8px"><table>${voci.map(([a, b]) => `<tr><td style="white-space:nowrap"><b>${a}</b></td><td style="white-space:normal">${b}</td></tr>`).join("")}</table>
       <div class="piccolo vb-tenue" style="margin-top:4px">Numeri sul passato, sulle righe filtrate. Le value della stessa partita si muovono insieme: guarda la z «per partita», più severa del test t. Il campione necessario vale se media e dispersione restano quelle di adesso. Più filtri provi, più è facile trovare un numero buono per caso.</div></div>`;
