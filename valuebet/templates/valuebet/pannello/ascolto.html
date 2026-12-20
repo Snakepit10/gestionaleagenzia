@@ -285,7 +285,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       const gioco = conRoi.filter((x) => x.roi !== 0 && x.goldbet > 1), vero = gioco.reduce((s, x) => s + x.roi, 0), prove = Math.max(1000, Math.min(10000, Math.floor(4e6 / Math.max(1, gioco.length))));
       let sopra = 0, fuori = 0;
       for (let i = 0; i < prove; i++) { let u = 0; for (const x of gioco) u += caso() < 1 / x.goldbet ? x.goldbet - 1 : -1; if (u >= vero) sopra++; if (Math.abs(u) >= Math.abs(vero)) fuori++; }
-      if (gioco.length) parti.push(["risultati contro le quote", 20 * lim((0.5 - (sopra + 1) / (prove + 1)) / 0.45), 20]);
+      if (gioco.length) parti.push(["risultati contro le quote", 20 * lim((0.5 - (sopra + 1) / (prove + 1)) / 0.45) * lim(gioco.length / 300), 20]);   // con pochi esiti i punti si riducono: pieni da 300
       voci.push(["P-value dei risultati date le quote (Monte Carlo)", gioco.length ? `<b>${pv((sopra + 1) / (prove + 1))}</b> a una coda (utile almeno così alto per caso) · ${pv((fuori + 1) / (prove + 1))} a due code · ${nn(prove)} simulazioni su ${nn(gioco.length)} giocate, ognuna vinta con probabilità 1 / quota` : "–"]);
       let cima = 0, somma = 0, calo = 0, dal = null, al = null, inizio = null;
       for (const x of conRoi) { somma += x.roi; if (somma > cima) { cima = somma; inizio = x.trovata_ms; } if (cima - somma > calo) { calo = cima - somma; dal = inizio; al = x.trovata_ms; } }
@@ -297,8 +297,9 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const palio = parti.reduce((a, p) => a + p[2], 0), voto = palio ? Math.round(parti.reduce((a, p) => a + p[1], 0) / palio * 100) : null;
     if (voto != null) {
       const negativa = c && c.m < 0 && c.zp <= -2, giudizio = negativa ? "negativo" : voto >= 75 ? "forte" : voto >= 55 ? "buono" : voto >= 40 ? "incerto" : "debole";
+      const pochi = !c || c.n < 300 || c.partite < 60 || !r || r.n < 300;
       const tinta = negativa || voto < 40 ? "#ff6b6b" : voto >= 55 ? "#3ecf8e" : "#ffc46b";
-      voci.unshift(["Punteggio di sintesi", `<span style="font-size:20px;font-weight:700;color:${tinta}">${voto} / 100 · ${giudizio}</span>${palio < 100 ? ` <span class="vb-tenue">(solo su ${palio} punti: ${c ? "mancano gli esiti" : "manca la CLV"})</span>` : ""}
+      voci.unshift(["Punteggio di sintesi", `<span style="font-size:20px;font-weight:700;color:${tinta}">${voto} / 100 · ${giudizio}${pochi ? " · campione piccolo" : ""}</span>${palio < 100 ? ` <span class="vb-tenue">(solo su ${palio} punti: ${c ? "mancano gli esiti" : "manca la CLV"})</span>` : ""}
         <div class="piccolo vb-tenue">${parti.map((p) => `${p[0]} ${Math.round(p[1])}/${p[2]}`).join(" · ")}</div>`]);
     }
     vbStatMemo.k = chiave;
