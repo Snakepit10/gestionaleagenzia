@@ -240,6 +240,59 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     el.querySelectorAll("input, select").forEach((e) => e.addEventListener("input", () => vbStoDisegna(el)));
     el.querySelector("#vf-azzera").onclick = () => { el.querySelectorAll("input, select").forEach((e) => { e.value = ""; }); vbStoDisegna(el); };
   };
+  // 20/12/2026, il titolare: «sotto i filtri indicami per i dati filtrati» CLV con errore e intervallo, test t, % che
+  // batte la chiusura, edge, ROI, p-value Monte Carlo date le quote, drawdown massimo, campione necessario.
+  // CLV = quota Goldbet / NVP di chiusura di Pinnacle − 1: è già senza margine, quindi è l'edge misurato alla chiusura.
+  const vbStatMemo = {k: "", h: ""};
+  const vbStat = (righe) => {
+    const conClv = righe.filter((x) => x.clv != null), conRoi = righe.filter((x) => x.roi != null).sort((a, b) => a.trovata_ms - b.trovata_ms);
+    if (conClv.length < 2 && conRoi.length < 2) return "";
+    const chiave = righe.length + "|" + conClv.length + "|" + conRoi.length + "|" + conClv.reduce((s, x) => s + x.clv, 0).toFixed(6) + "|" + conRoi.reduce((s, x) => s + x.roi, 0).toFixed(6) + "|" + (righe[0] ? righe[0].trovata_ms : 0);
+    if (vbStatMemo.k === chiave) return vbStatMemo.h;
+    const erf = (z) => { const s = z < 0 ? -1 : 1, a = Math.abs(z), u = 1 / (1 + 0.3275911 * a);
+      return s * (1 - (((((1.061405429 * u - 1.453152027) * u) + 1.421413741) * u - 0.284496736) * u + 0.254829592) * u * Math.exp(-a * a)); };
+    const pDue = (z) => 1 - erf(Math.abs(z) / Math.SQRT2);          // p a due code, approssimazione normale
+    const conto = (rr, campo) => { const n = rr.length; if (n < 2) return null;
+      const m = rr.reduce((s, x) => s + x[campo], 0) / n, sd = Math.sqrt(rr.reduce((s, x) => s + (x[campo] - m) ** 2, 0) / (n - 1)), es = sd / Math.sqrt(n);
+      const pp = new Map(); rr.forEach((x) => pp.set(x.partita, (pp.get(x.partita) || 0) + x[campo]));      // z per partita: Σ / √Σ²
+      let s1 = 0, s2 = 0; pp.forEach((a) => { s1 += a; s2 += a * a; });
+      return {n, m, sd, es, t: es ? m / es : 0, lo: m - 1.96 * es, hi: m + 1.96 * es, partite: pp.size, zp: s2 ? s1 / Math.sqrt(s2) : 0,
+        serve: m > 0 && sd ? Math.ceil((1.96 * sd / m) ** 2) : null}; };
+    const c = conto(conClv, "clv"), r = conto(conRoi, "roi");
+    const pct = (x, d = 2) => (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%", col = (x, s) => `<b class="${x >= 0 ? "vb-su" : "vb-giu"}">${s}</b>`;
+    const pv = (p) => p < 0.0001 ? "< 0,0001" : p.toFixed(p < 0.01 ? 4 : 3).replace(".", ",");
+    const nn = (n) => n.toLocaleString("it-IT");
+    const serve = (o) => !o ? "–" : o.serve == null ? "la media non è positiva: non diventa significativa in positivo" :
+      o.serve <= o.n ? `${nn(o.serve)}: già raggiunto (ne hai ${nn(o.n)})` : `${nn(o.serve)}: ne mancano ${nn(o.serve - o.n)} (ne hai ${nn(o.n)})`;
+    const voci = [];
+    if (c) {
+      const batte = conClv.filter((x) => x.clv > 0).length, conValue = righe.filter((x) => x.edge_al_via != null);
+      voci.push(["CLV media contro la chiusura senza margine", `${col(c.m, pct(c.m))} su ${nn(c.n)} value · errore standard ${(c.es * 100).toFixed(2)}% · intervallo al 95% da ${pct(c.lo)} a ${pct(c.hi)}`]);
+      voci.push(["Test t della CLV contro zero", `t = ${col(c.t, c.t.toFixed(2))}, p = ${pv(pDue(c.t))} · contando una volta ogni partita (${nn(c.partite)}): z = ${col(c.zp, c.zp.toFixed(2))}, p = ${pv(pDue(c.zp))}`]);
+      voci.push(["Giocate che battono la chiusura", `<b>${(batte / c.n * 100).toFixed(1)}%</b> (${nn(batte)} su ${nn(c.n)})`]);
+      voci.push(["Edge (CLV tolto il margine)", `${col(c.m, pct(c.m))} alla chiusura: la CLV qui è già contro la quota di Pinnacle senza margine${conValue.length ? ` · value quando è stata trovata ${pct(conValue.reduce((s, x) => s + x.edge_al_via, 0) / conValue.length)} su ${nn(conValue.length)}` : ""}`]);
+    }
+    if (r) {
+      const tot = conRoi.reduce((s, x) => s + x.roi, 0);
+      voci.push(["ROI", `${col(r.m, pct(r.m))} su ${nn(r.n)} con esito (${tot >= 0 ? "+" : ""}${tot.toFixed(1)} unità) · errore standard ${(r.es * 100).toFixed(2)}% · intervallo al 95% da ${pct(r.lo)} a ${pct(r.hi)} · t = ${r.t.toFixed(2)}, per partita z = ${r.zp.toFixed(2)}`]);
+      // Monte Carlo: se la quota giocata fosse giusta (probabilità 1/quota, valore zero), quante volte l'utile simulato
+      // arriva almeno a quello vero. Seme fisso: stessi dati, stesso numero. Rimborsi e righe senza quota restano fermi.
+      let seme = 20261220; const caso = () => { seme = (seme + 0x6D2B79F5) | 0; let z = Math.imul(seme ^ (seme >>> 15), 1 | seme); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
+      const gioco = conRoi.filter((x) => x.roi !== 0 && x.goldbet > 1), vero = gioco.reduce((s, x) => s + x.roi, 0), prove = Math.max(1000, Math.min(10000, Math.floor(4e6 / Math.max(1, gioco.length))));
+      let sopra = 0, fuori = 0;
+      for (let i = 0; i < prove; i++) { let u = 0; for (const x of gioco) u += caso() < 1 / x.goldbet ? x.goldbet - 1 : -1; if (u >= vero) sopra++; if (Math.abs(u) >= Math.abs(vero)) fuori++; }
+      voci.push(["P-value dei risultati date le quote (Monte Carlo)", gioco.length ? `<b>${pv((sopra + 1) / (prove + 1))}</b> a una coda (utile almeno così alto per caso) · ${pv((fuori + 1) / (prove + 1))} a due code · ${nn(prove)} simulazioni su ${nn(gioco.length)} giocate, ognuna vinta con probabilità 1 / quota` : "–"]);
+      let cima = 0, somma = 0, calo = 0, dal = null, al = null, inizio = null;
+      for (const x of conRoi) { somma += x.roi; if (somma > cima) { cima = somma; inizio = x.trovata_ms; } if (cima - somma > calo) { calo = cima - somma; dal = inizio; al = x.trovata_ms; } }
+      const gg = (ms) => ms ? new Date(ms).toLocaleDateString("it-IT", {day: "2-digit", month: "2-digit"}) : "inizio";
+      voci.push(["Drawdown massimo", calo ? `<b class="vb-giu">−${calo.toFixed(1)} unità</b> (dal ${gg(dal)} al ${gg(al)}), a 1 unità per giocata in ordine di tempo` : "nessuno"]);
+    }
+    voci.push(["Campione necessario (95%)", `CLV: ${serve(c)}<br>ROI: ${serve(r)}`]);
+    vbStatMemo.k = chiave;
+    vbStatMemo.h = `<div class="tabella" style="margin:6px 0 8px"><table>${voci.map(([a, b]) => `<tr><td style="white-space:nowrap"><b>${a}</b></td><td style="white-space:normal">${b}</td></tr>`).join("")}</table>
+      <div class="piccolo vb-tenue" style="margin-top:4px">Numeri sul passato, sulle righe filtrate. Le value della stessa partita si muovono insieme: guarda la z «per partita», più severa del test t. Il campione necessario vale se media e dispersione restano quelle di adesso. Più filtri provi, più è facile trovare un numero buono per caso.</div></div>`;
+    return vbStatMemo.h;
+  };
   const vbStoDisegna = (el) => {
     const v = (id) => (el.querySelector("#" + id) || {}).value || "";
     const testo = v("vf-testo").trim().toLowerCase(), adesso = Date.now(), per = v("vf-periodo"), vmin = parseFloat(v("vf-value"));
@@ -286,6 +339,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       · eventi chiusi ${righe.filter((x) => x.chiusa).length}, con CLV ${conClv.length}${clvMedio != null ? ` · CLV medio <b class="${clvMedio >= 0 ? "vb-su" : "vb-giu"}">${clvMedio >= 0 ? "+" : ""}${clvMedio.toFixed(2)}%</b> · positivi ${pos} su ${conClv.length} (${Math.round(pos / conClv.length * 100)}%)` : ""}
       ${roiMedio != null ? ` · ROI ${pc(roiMedio)} su ${conRoi.length} con esito (${conRoi.reduce((s, x) => s + x.roi, 0) >= 0 ? "+" : ""}${conRoi.reduce((s, x) => s + x.roi, 0).toFixed(1)} unità)` : " · ROI: nessun esito"}${roiVero != null ? ` · giocate vere ${vere.length}, ROI ${pc(roiVero)}` : ""}</div>
       <div class="piccolo vb-tenue" style="margin-bottom:6px">ROI: per le giocate vere utile / importo; per le altre sulla carta a 1 € alla quota Goldbet della value, dall'esito della stessa selezione. Stato e ROI vero stanno solo sulla riga da cui è nato l'ordine. Una selezione ripetuta conta a ogni riga sulla carta: per contarla una volta scegli «Senza doppioni».</div>
+      ${vbStat(righe)}
       ${righe.length ? `<div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num" title="quanto mancava all'inizio quando la value è stata trovata">Al via</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">CLV alla chiusura</th><th>Stato</th><th class="num">ROI</th><th>Variazione di probabilità</th><th>Qualità del movimento</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
       ${righe.map((x) => `<tr data-k="s${x.trovata_ms}-${x.si}"><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.sport || "")} · ${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
         <td class="num">${qq(x.goldbet)}</td><td class="num">${alVia(x) == null ? "–" : du(Math.max(0, Math.round(alVia(x) * 60)))}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td><td class="num">${vbClv(x)}</td><td>${statoDi(x)}</td><td class="num">${roiDi(x)}</td><td class="piccolo">${vbProb(x)}</td><td>${vbQualita(x)}</td><td>${vbChiusa(x)}</td>
