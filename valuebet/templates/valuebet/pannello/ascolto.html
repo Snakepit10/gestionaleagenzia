@@ -232,6 +232,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       <label>Value al via da <input id="vf-value" type="number" step="0.5" min="0" style="width:60px">%</label>
       <label>Quota Goldbet da <input id="vf-qmin" type="number" step="0.05" min="1" style="width:60px"> a <input id="vf-qmax" type="number" step="0.05" min="1" style="width:60px"></label>
       <label title="quanto mancava all'inizio della partita quando la value è stata trovata">Al via mancavano da <input id="vf-amin" type="number" step="5" min="0" style="width:60px"> a <input id="vf-amax" type="number" step="5" min="0" style="width:60px"> min</label>
+      <label title="puntata massima che Pinnacle accettava su quella linea quando la value è stata trovata; le righe senza limite noto restano fuori">Limite Pinnacle da <input id="vf-lmin" type="number" step="100" min="0" style="width:70px"> a <input id="vf-lmax" type="number" step="100" min="0" style="width:70px"></label>
       <label>Durata da <input id="vf-dmin" type="number" step="1" min="0" style="width:60px"> a <input id="vf-dmax" type="number" step="1" min="0" style="width:60px"> s</label>
       ${sel("vf-stato", [["", "Stato: tutti"], ["giocata", "Giocata"], ["rifiutata", "Rifiutata"], ["scartata", "Scartata prima della conferma"], ["non tentata", "Non tentata"], ["altra riga", "Ordine su un'altra riga"], ["senza ordine", "Senza ordine"]])}
       ${sel("vf-esito", [["", "Esito: tutti"], ["si", "Con esito"], ["vinta", "Vinte"], ["persa", "Perse"], ["no", "Senza esito"]])}
@@ -312,7 +313,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const dmin = parseFloat(v("vf-dmin")), dmax = parseFloat(v("vf-dmax"));
     const durS = (x) => x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000);
     // 19/12/2026, il titolare: «fammi filtrare lo storico delle value per fascia di quota e quanto manca all'inizio».
-    const qmin = parseFloat(v("vf-qmin")), qmax = parseFloat(v("vf-qmax")), amin = parseFloat(v("vf-amin")), amax = parseFloat(v("vf-amax"));
+    const qmin = parseFloat(v("vf-qmin")), qmax = parseFloat(v("vf-qmax")), amin = parseFloat(v("vf-amin")), amax = parseFloat(v("vf-amax")), lmin = parseFloat(v("vf-lmin")), lmax = parseFloat(v("vf-lmax"));
     const alVia = (x) => x.inizio_ms && x.trovata_ms ? (x.inizio_ms - x.trovata_ms) / 60000 : null;
     const fascia = (n, lo, hi) => (isNaN(lo) && isNaN(hi)) || (n != null && (isNaN(lo) || n >= lo) && (isNaN(hi) || n <= hi));
     const prime = new Set();
@@ -323,7 +324,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       scelta.forEach((x) => prime.add(x)); }
     const righe = vbSto.righe.filter((x) => (!v("vf-doppi") || prime.has(x))
       && (!v("vf-viva") || (v("vf-viva") === "si") === !!x.viva)
-      && fascia(x.goldbet, qmin, qmax) && fascia(alVia(x), amin, amax)
+      && fascia(x.goldbet, qmin, qmax) && fascia(alVia(x), amin, amax) && fascia(x.limite || null, lmin, lmax)
       && (isNaN(dmin) || durS(x) >= dmin) && (isNaN(dmax) || durS(x) <= dmax)
       && (!v("vf-stato") || x.stato === v("vf-stato"))
       && (!v("vf-esito") || (v("vf-esito") === "si" ? !!x.esito : v("vf-esito") === "no" ? !x.esito : x.esito === v("vf-esito"))) &&
@@ -352,9 +353,9 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       ${roiMedio != null ? ` · ROI ${pc(roiMedio)} su ${conRoi.length} con esito (${conRoi.reduce((s, x) => s + x.roi, 0) >= 0 ? "+" : ""}${conRoi.reduce((s, x) => s + x.roi, 0).toFixed(1)} unità)` : " · ROI: nessun esito"}${roiVero != null ? ` · giocate vere ${vere.length}, ROI ${pc(roiVero)}` : ""}</div>
       <div class="piccolo vb-tenue" style="margin-bottom:6px">ROI: per le giocate vere utile / importo; per le altre sulla carta a 1 € alla quota Goldbet della value, dall'esito della stessa selezione. Stato e ROI vero stanno solo sulla riga da cui è nato l'ordine. Una selezione ripetuta conta a ogni riga sulla carta: per contarla una volta scegli «Senza doppioni».</div>
       ${vbStat(righe)}
-      ${righe.length ? `<div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num" title="quanto mancava all'inizio quando la value è stata trovata">Al via</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">CLV alla chiusura</th><th>Stato</th><th class="num">ROI</th><th>Variazione di probabilità</th><th>Qualità del movimento</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
+      ${righe.length ? `<div class="tabella"><table><tr><th>Trovata</th><th>Partita</th><th>Selezione</th><th class="num">Goldbet</th><th class="num" title="quanto mancava all'inizio quando la value è stata trovata">Al via</th><th class="num" title="puntata massima di Pinnacle sulla linea">Limite</th><th class="num">NVP al via</th><th class="num">Value al via</th><th class="num">CLV alla chiusura</th><th>Stato</th><th class="num">ROI</th><th>Variazione di probabilità</th><th>Qualità del movimento</th><th>Chiusa da</th><th class="num">Durata</th><th class="num">Controlli</th><th>Chi si è mosso</th><th>Perché è finita</th></tr>
       ${righe.map((x) => `<tr data-k="s${x.trovata_ms}-${x.si}"><td>${oo(x.trovata_ms)}</td><td>${t(x.partita)}<div class="piccolo">${t(x.sport || "")} · ${t(x.lega)}</div></td><td>${t(x.selezione)}</td>
-        <td class="num">${qq(x.goldbet)}</td><td class="num">${alVia(x) == null ? "–" : du(Math.max(0, Math.round(alVia(x) * 60)))}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td><td class="num">${vbClv(x)}</td><td>${statoDi(x)}</td><td class="num">${roiDi(x)}</td><td class="piccolo">${vbProb(x)}</td><td>${vbQualita(x)}</td><td>${vbChiusa(x)}</td>
+        <td class="num">${qq(x.goldbet)}</td><td class="num">${alVia(x) == null ? "–" : du(Math.max(0, Math.round(alVia(x) * 60)))}</td><td class="num">${x.limite ? Math.round(x.limite).toLocaleString("it-IT") : "–"}</td><td class="num">${qq(x.nvp_al_via)}</td><td class="num">${x.edge_al_via != null ? "+" + (x.edge_al_via * 100).toFixed(1) + "%" : "–"}</td><td class="num">${vbClv(x)}</td><td>${statoDi(x)}</td><td class="num">${roiDi(x)}</td><td class="piccolo">${vbProb(x)}</td><td>${vbQualita(x)}</td><td>${vbChiusa(x)}</td>
         <td class="num"><b>${du(dur(x))}</b></td><td class="num">${x.controlli || 0}</td><td class="piccolo">${vbMosseBreve(x)}</td><td class="piccolo">${t(x.motivo)}</td></tr>`).join("")}
       </table></div>` : '<div class="vuoto">Nessuna value con questi filtri.</div>'}`;
   };
