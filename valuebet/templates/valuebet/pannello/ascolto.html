@@ -277,10 +277,31 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const nn = (n) => n.toLocaleString("it-IT");
     const serve = (o) => !o ? "–" : o.serve == null ? "la media non è positiva: non diventa significativa in positivo" :
       o.serve <= o.n ? `${nn(o.serve)}: già raggiunto (ne hai ${nn(o.n)})` : `${nn(o.serve)}: ne mancano ${nn(o.serve - o.n)} (ne hai ${nn(o.n)})`;
+    const lett = {};   // 20/12/2026, il titolare: «una spiegazione di come interpretare i numeri»: una lettura per riga, secondo il valore
     const voci = [], parti = [];      // parti del punteggio di sintesi: [nome, punti presi, punti in palio]
     const lim = (x) => Math.max(0, Math.min(1, x));
     if (c) {
       const batte = conClv.filter((x) => x.clv > 0).length, conValue = righe.filter((x) => x.edge_al_via != null);
+      lett["CLV media contro la chiusura senza margine"] = c.lo > 0 ? "L'intero intervallo è sopra zero: il vantaggio sul prezzo c'è con buona certezza. Più l'intervallo è stretto, più la media è affidabile."
+        : c.hi < 0 ? "L'intero intervallo è sotto zero: queste quote sono in media peggiori della chiusura di Pinnacle. Non è una selezione da giocare."
+        : c.m > 0 ? "La media è positiva ma l'intervallo comprende lo zero: può essere un vantaggio vero o solo caso. Servono più value."
+        : "La media è negativa ma l'intervallo comprende lo zero: nessun vantaggio visibile.";
+      lett["Test t della CLV contro zero"] = (c.zp >= 3 ? "z per partita da 3 in su: vantaggio molto solido, il caso da solo non lo spiega."
+        : c.zp >= 2 ? "z per partita tra 2 e 3: vantaggio significativo (meno di 1 probabilità su 20 che sia caso)."
+        : c.zp >= 1 ? "z per partita tra 1 e 2: un indizio, non una prova. Da rivedere con più partite."
+        : c.zp > -2 ? "z per partita sotto 1: non si distingue dal caso."
+        : "z per partita sotto −2: la CLV è negativa in modo affidabile.")
+        + (Math.abs(c.t) > 1.6 * Math.abs(c.zp) && Math.abs(c.t) >= 2 ? " Il test t è molto più alto della z per partita: tante value stanno sulle stesse partite e si muovono insieme, quindi vale la z." : " Conta la z per partita: è la più severa.");
+      lett["Giocate che battono la chiusura"] = ((p) => p >= 0.65 ? "Da 65% in su: quasi due value su tre chiudono a un prezzo peggiore di quello preso. È il segno di un vantaggio diffuso, non di pochi colpi fortunati."
+        : p >= 0.55 ? "Tra 55% e 65%: buono. Il vantaggio c'è ma non su tutte."
+        : p >= 0.45 ? "Tra 45% e 55%: come una moneta. Se la CLV media è positiva, viene da poche value molto buone."
+        : "Sotto 45%: la maggior parte delle value chiude a un prezzo migliore di quello preso. Cattivo segno.")(batte / c.n);
+      lett["Edge (CLV tolto il margine)"] = ((tr) => tr == null ? "Dal 2% in su è un vantaggio che copre gli imprevisti; sotto l'1% basta poco per azzerarlo."
+        : c.m <= 0 ? "La value vista quando è stata trovata non arriva alla chiusura: era quasi tutta quota di Pinnacle non aggiornata."
+        : c.m >= 0.8 * tr ? "La value trovata regge fino alla chiusura: il prezzo di Pinnacle che usiamo al momento del segnale è affidabile."
+        : c.m >= 0.4 * tr ? "Alla chiusura resta circa metà o più della value trovata: una parte si perde perché Pinnacle si muove ancora dopo il segnale."
+        : "Alla chiusura resta meno della metà della value trovata: buona parte era quota di Pinnacle vecchia. Il vantaggio vero è la CLV, non la value del segnale.")
+        (conValue.length ? conValue.reduce((a, x) => a + x.edge_al_via, 0) / conValue.length : null);
       parti.push(["CLV certa (z per partita)", 35 * lim(c.zp / 3), 35], ["CLV grande", 15 * lim(c.m / 0.03), 15], ["batte la chiusura", 10 * lim((batte / c.n - 0.5) / 0.15), 10],
         ["campione", 10 * Math.min(lim(c.n / 300), lim(c.partite / 60)), 10]);
       voci.push(["CLV media contro la chiusura senza margine", `${col(c.m, pct(c.m))} su ${nn(c.n)} value · errore standard ${(c.es * 100).toFixed(2)}% · intervallo al 95% da ${pct(c.lo)} a ${pct(c.hi)}`]);
@@ -297,25 +318,45 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       const gioco = conRoi.filter((x) => x.roi !== 0 && x.goldbet > 1), vero = gioco.reduce((s, x) => s + x.roi, 0), prove = Math.max(1000, Math.min(10000, Math.floor(4e6 / Math.max(1, gioco.length))));
       let sopra = 0, fuori = 0;
       for (let i = 0; i < prove; i++) { let u = 0; for (const x of gioco) u += caso() < 1 / x.goldbet ? x.goldbet - 1 : -1; if (u >= vero) sopra++; if (Math.abs(u) >= Math.abs(vero)) fuori++; }
+      lett["ROI"] = (r.lo > 0 ? "L'intero intervallo è sopra zero: anche i risultati confermano il vantaggio."
+        : r.hi < 0 ? "L'intero intervallo è sotto zero: i risultati sono negativi in modo significativo." + (c && c.lo > 0 ? " Con una CLV positiva le spiegazioni sono due: sfortuna su pochi esiti, oppure gli esiti che abbiamo non sono un campione qualunque delle value (per esempio hanno esito soprattutto quelle giocate o tentate)." : "")
+        : "L'intervallo comprende lo zero: i risultati non dicono ancora niente, né a favore né contro. È normale sotto qualche migliaio di esiti: l'esito di una scommessa è molto più rumoroso della CLV.")
+        + (r.n < 300 ? ` Con ${r.n} esiti il ROI può cambiare segno in pochi giorni.` : "");
+      lett["P-value dei risultati date le quote (Monte Carlo)"] = ((p) => !gioco.length ? "" : p <= 0.05 ? "Sotto 0,05: risultati così buoni escono per caso meno di una volta su 20. Insieme a una CLV positiva è una conferma."
+        : p <= 0.2 ? "Tra 0,05 e 0,20: risultati sopra le attese, ma il caso li spiega ancora."
+        : p < 0.8 ? "Tra 0,20 e 0,80: risultati nella norma per queste quote. Né conferma né smentita."
+        : p < 0.95 ? "Sopra 0,80: risultati sotto le attese delle quote, ancora dentro il caso."
+        : "Sopra 0,95: risultati così cattivi escono per caso meno di una volta su 20. O è sfortuna su pochi esiti, o le quote giocate valgono meno di quanto sembra.")((sopra + 1) / (prove + 1));
       if (gioco.length) parti.push(["risultati contro le quote", 20 * lim((0.5 - (sopra + 1) / (prove + 1)) / 0.45) * lim(gioco.length / 300), 20]);   // con pochi esiti i punti si riducono: pieni da 300
       voci.push(["P-value dei risultati date le quote (Monte Carlo)", gioco.length ? `<b>${pv((sopra + 1) / (prove + 1))}</b> a una coda (utile almeno così alto per caso) · ${pv((fuori + 1) / (prove + 1))} a due code · ${nn(prove)} simulazioni su ${nn(gioco.length)} giocate, ognuna vinta con probabilità 1 / quota` : "–"]);
       let cima = 0, somma = 0, calo = 0, dal = null, al = null, inizio = null;
       for (const x of conRoi) { somma += x.roi; if (somma > cima) { cima = somma; inizio = x.trovata_ms; } if (cima - somma > calo) { calo = cima - somma; dal = inizio; al = x.trovata_ms; } }
       const gg = (ms) => ms ? new Date(ms).toLocaleDateString("it-IT", {day: "2-digit", month: "2-digit"}) : "inizio";
+      lett["Drawdown massimo"] = ((k) => !calo ? "" : k <= 1 ? "Calo nella norma per questo numero di giocate: anche con un vantaggio vero capitano serie così."
+        : k <= 2 ? "Calo ampio ma ancora compatibile con il caso. È la misura di quanta cassa serve per reggere la strategia: a 50 € a giocata sono circa " + Math.round(calo * 50).toLocaleString("it-IT") + " €."
+        : "Calo molto grande rispetto al numero di giocate: se la strategia avesse un vantaggio sarebbe una serie rara. A 50 € a giocata sono circa " + Math.round(calo * 50).toLocaleString("it-IT") + " €.")(calo / (r.sd * Math.sqrt(r.n) || 1));
       parti.push(["drawdown", 10 * lim((2 - calo / (r.sd * Math.sqrt(r.n) || 1)) / 1.5), 10]);
-      voci.push(["Drawdown massimo", calo ? `<b class="vb-giu">−${calo.toFixed(1)} unità</b> (dal ${gg(dal)} al ${gg(al)}), a 1 unità per giocata in ordine di tempo` : "nessuno"]);
+      voci.push(["Drawdown massimo", calo ? `<b class="vb-giu">−${calo.toFixed(1)} unità</b> (${dal ? "dal " + gg(dal) : "dall'inizio"} al ${gg(al)}), a 1 unità per giocata in ordine di tempo` : "nessuno"]);
     }
     voci.push(["Campione necessario (95%)", `CLV: ${serve(c)}<br>ROI: ${serve(r)}`]);
+    lett["Campione necessario (95%)"] = "È il numero di value (o di esiti) che servono perché la media di adesso diventi distinguibile da zero. La CLV ci arriva con decine o centinaia di value, il ROI con migliaia: per questo si giudica prima la CLV."
+      + (r && r.m <= 0 && c && c.m > 0 ? " Qui il ROI è negativo con CLV positiva: va riguardato quando gli esiti saranno almeno 300." : "");
     const palio = parti.reduce((a, p) => a + p[2], 0), voto = palio ? Math.round(parti.reduce((a, p) => a + p[1], 0) / palio * 100) : null;
     if (voto != null) {
       const negativa = c && c.m < 0 && c.zp <= -2, giudizio = negativa ? "negativo" : voto >= 75 ? "forte" : voto >= 55 ? "buono" : voto >= 40 ? "incerto" : "debole";
       const pochi = !c || c.n < 300 || c.partite < 60 || !r || r.n < 300;
       const tinta = negativa || voto < 40 ? "#ff6b6b" : voto >= 55 ? "#3ecf8e" : "#ffc46b";
+      lett["Punteggio di sintesi"] = (negativa ? "La CLV è sotto zero in modo affidabile: da non giocare, anche se qualche risultato è andato bene."
+        : voto >= 75 ? "Da 75 in su: vantaggio sul prezzo chiaro. Vale la pena metterla in prova come strategia."
+        : voto >= 55 ? "Tra 55 e 74: il vantaggio sul prezzo c'è, ma manca qualcosa (pochi esiti, risultati non ancora a favore o un calo pesante). Da tenere in prova, non da aumentare."
+        : voto >= 40 ? "Tra 40 e 54: segnali contrastanti. Meglio aspettare altri dati."
+        : "Sotto 40: nessun vantaggio dimostrato.")
+        + (pochi ? " Campione piccolo: il voto può cambiare molto con i prossimi dati." : "") + " Guarda sotto quali parti hanno preso pochi punti.";
       voci.unshift(["Punteggio di sintesi", `<span style="font-size:20px;font-weight:700;color:${tinta}">${voto} / 100 · ${giudizio}${pochi ? " · campione piccolo" : ""}</span>${palio < 100 ? ` <span class="vb-tenue">(solo su ${palio} punti: ${c ? "mancano gli esiti" : "manca la CLV"})</span>` : ""}
         <div class="piccolo vb-tenue">${parti.map((p) => `${p[0]} ${Math.round(p[1])}/${p[2]}`).join(" · ")}</div>`]);
     }
     vbStatMemo.k = chiave;
-    vbStatMemo.h = `<div class="tabella" style="margin:6px 0 8px"><table>${voci.map(([a, b]) => `<tr><td style="white-space:nowrap"><b>${a}</b></td><td style="white-space:normal">${b}</td></tr>`).join("")}</table>
+    vbStatMemo.h = `<div class="tabella" style="margin:6px 0 8px"><table>${voci.map(([a, b]) => `<tr><td style="white-space:nowrap"><b>${a}</b></td><td style="white-space:normal">${b}${lett[a] ? `<div class="piccolo" style="margin-top:4px;color:#9fb3c8">→ ${lett[a]}</div>` : ""}</td></tr>`).join("")}</table>
       <div class="piccolo vb-tenue" style="margin-top:4px">Numeri sul passato, sulle righe filtrate. Le value della stessa partita si muovono insieme: guarda la z «per partita», più severa del test t. Il campione necessario vale se media e dispersione restano quelle di adesso. Più filtri provi, più è facile trovare un numero buono per caso.</div></div>`;
     return vbStatMemo.h;
   };
