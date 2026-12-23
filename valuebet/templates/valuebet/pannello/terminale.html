@@ -1,4 +1,4 @@
-{# Copia di bot_pinnacle/terminale.html del PC di casa (23/12/2026): si rifà copiando quel file tra i due segni #}{% verbatim %}<!doctype html>
+{# Copia di bot_pinnacle/terminale.html del PC di casa: si rifà copiando quel file tra i due segni #}{% verbatim %}<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><title>Valuebet · terminale</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -32,13 +32,45 @@ svg{width:100%;height:auto;display:block} .g{stroke:#1d242d} .t{fill:#7f8a98;fon
 #nuv{position:fixed;display:none;background:#1a212b;border:1px solid #344152;border-radius:7px;padding:7px 10px;font-size:12px;line-height:1.5;pointer-events:none;z-index:9;box-shadow:0 4px 14px #0008}
 .piu{color:#5aa9f0;font-size:12px;margin-top:4px} tr.figlia td{background:#0e1218;padding-top:5px;padding-bottom:5px} .vuoto{color:#7f8a98;padding:30px 14px}
 @media(max-width:1100px){.wrap{flex-direction:column}.dx{width:auto;border-top:1px solid #1f2630}}
+.ore{margin:8px 0 2px;font-size:12px;color:#8b95a3}.ore button{background:#1d222a;color:#e6e9ee;border:1px solid #2a313b;border-radius:6px;padding:3px 9px;margin-left:5px;cursor:pointer;font-size:12px}.ore button.on{background:#e8a23d;color:#111;border-color:#e8a23d}
+
+/* 24/12/2026, il titolare: «puoi ottimizzare per smartphone la pagina?»: sotto i 760 px ogni linea è una scheda,
+   i filtri scorrono in una riga e il grafico si apre a tutto schermo */
+#chiudi{display:none}
+@media(max-width:760px){
+ html,body{height:auto} body{display:block;font-size:14px}
+ .top{gap:6px 8px;padding:8px 10px;position:sticky;top:0;background:#0b0e12;z-index:3} .top b{font-size:14px}
+ #riga{order:9;flex-basis:100%;font-size:11.5px} .top .sp{margin-left:auto} #k3{display:none} .top .bt{padding:3px 7px;font-size:12px} #casa{font-size:12px}
+ .filtri{flex-wrap:nowrap;overflow-x:auto;padding:8px 10px;gap:6px;-webkit-overflow-scrolling:touch;scrollbar-width:none;position:sticky;top:var(--alto,62px);background:#0b0e12;z-index:2}
+ .filtri::-webkit-scrollbar{display:none} .filtri .bt{flex:none;padding:6px 10px!important} .filtri select{font-size:14px} #f-testo{width:170px!important;font-size:16px}
+ .wrap{display:block} .sx{overflow:visible;border:0}
+ .sx thead{display:none} .sx table,.sx tbody{display:block}
+ .sx tbody tr{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:3px 10px;padding:10px;border-bottom:1px solid #1f2630}
+ .sx tbody td{display:block;padding:0;border:0;text-align:left!important;white-space:normal;min-width:0}
+ .sx tbody td:nth-child(1){grid-column:1/4} .sx tbody td:nth-child(2){grid-column:4;text-align:right!important;font-size:12px}
+ .sx tbody td:nth-child(4){grid-column:1/4;grid-row:2;font-size:15px;font-weight:600} .sx tbody td:nth-child(4) .m{display:inline;margin-left:6px;font-weight:400}
+ .sx tbody td:nth-child(9){grid-column:4;grid-row:2;text-align:right!important} .sx .var{min-width:66px;font-size:15px;padding:3px 8px}
+ .sx tbody td:nth-child(5){grid-column:1/3;grid-row:3} .sx tbody td:nth-child(7){grid-column:3/5;grid-row:3;text-align:right!important}
+ .sx tbody td:nth-child(6){grid-column:1;grid-row:4} .sx tbody td:nth-child(8){grid-column:2;grid-row:4} .sx tbody td:nth-child(10){grid-column:3/5;grid-row:4;text-align:right!important}
+ .sx tbody td:nth-child(3){grid-column:1/3;grid-row:5;margin-top:3px} .sx tbody td:nth-child(3) .m{display:inline;margin-left:6px}
+ .sx tbody td:nth-child(11){grid-column:3/5;grid-row:5;text-align:right!important;margin-top:3px}
+ .sx tbody td:nth-child(5)::before{content:"Pinnacle "} .sx tbody td:nth-child(6)::before{content:"NVP "} .sx tbody td:nth-child(8)::before{content:"Goldbet "} .sx tbody td:nth-child(10)::before{content:"Limite "}
+ .sx tbody td::before{color:#7f8a98;font-weight:400;font-size:12px}
+ .sx tbody tr.figlia{padding-left:22px;background:#0e1218} tr.figlia td{background:none!important} .sx tbody tr.figlia td:nth-child(1){font-size:11px}
+ .sx tbody tr:hover td{background:none} tr.sel td{background:none!important}
+ .piu{display:inline-block;margin-top:6px;padding:5px 10px;border:1px solid #2a3340;border-radius:14px;font-size:13px}
+ .dx{display:none;width:auto} body.aperto{overflow:hidden} body.aperto .dx{display:block;position:fixed;inset:0;z-index:10;background:#0b0e12;padding:12px 12px 40px;overflow:auto;-webkit-overflow-scrolling:touch}
+ body.aperto #chiudi{display:block;position:fixed;top:8px;right:10px;z-index:11;background:#2a3039;color:#fff;border:0;border-radius:18px;width:36px;height:36px;font-size:16px}
+ .dx>b.h,.dx>b.a{padding-right:44px;display:inline-block} #graf{touch-action:pan-y} .ore button{padding:6px 11px;font-size:13px}
+ .dx td,.dx th{padding:7px 6px}
+}
 </style></head><body>
 <div class="top"><b>VALUEBET <span style="color:#5aa9f0">TERMINALE</span></b><span id="vivo" class="dot">●</span><span id="riga" class="gr"></span>
 <span class="sp bt" id="k1"></span><span class="bt" id="k2"></span><span class="bt" id="k3"></span><a id="casa" href="/">Pagina delle value →</a></div>
 <div class="filtri" id="filtri"></div>
 <div class="wrap"><div class="sx"><table><thead><tr><th>Partita</th><th>Inizio</th><th>Avviso</th><th>Selezione</th><th class="num">Pinnacle</th><th class="num">NVP</th><th class="num">Calo</th><th class="num">Goldbet</th><th class="num">Value</th><th class="num">Limite</th><th>Stato</th></tr></thead><tbody id="righe"></tbody></table><div id="vuoto" class="vuoto"></div></div>
 <div class="dx" id="dx"><div class="vuoto">Clicca una riga per vedere il grafico e i cambi della linea.</div></div></div>
-<div id="nuv"></div>
+<button id="chiudi" aria-label="Chiudi">✕</button><div id="nuv"></div>
 <script>
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const q=(x,d=2)=>x==null||isNaN(x)?'–':Number(x).toFixed(d).replace('.',',');
@@ -101,15 +133,19 @@ function disegna(){
   document.getElementById('vuoto').textContent=el.length?'':(tutte.length?'Nessun calo con questi filtri.':'Nessun calo visto da quando il bot è partito. I cali compaiono qui appena Pinnacle muove una quota.');
   const pin=a.pinnapi||{}; document.getElementById('riga').textContent=(WEB?`dati di ${Math.max(0,Math.round((Date.now()-eta)/1000))} s fa · `:'')+`pinnapi ${pin.stato||'–'} · ${pin.partite??'–'} partite · ${new Set(tutte.map(r=>r.numero)).size} partite con un calo, ${tutte.length} linee`;
   document.getElementById('k1').textContent='Value vive '+(a.value_vive||[]).length; document.getElementById('k2').textContent='Appena chiuse '+(a.value_seguite||[]).length;
-  document.getElementById('k3').textContent='Calo→confronto '+(a.calo_confronto_s!=null?q(a.calo_confronto_s,1)+' s':'–');
+  alto(); document.getElementById('k3').textContent='Calo→confronto '+(a.calo_confronto_s!=null?q(a.calo_confronto_s,1)+' s':'–');
   filtri(); if(scelta)pannello(tutte.find(r=>K(r)===scelta));
 }
 function passo(pt,X,Y,cls,fine){let d='',ap=false;pt.forEach((p,i)=>{if(p[1]==null){ap=false;return}const x2=X(i+1<pt.length?pt[i+1][0]:fine);d+=(ap?`V${Y(p[1]).toFixed(1)}`:`M${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`)+`H${x2.toFixed(1)}`;ap=true});return `<path d="${d}" class="${cls}"/>`}
-let G=null, aperte=new Set();
+let G=null, aperte=new Set(), ORE=6;
+const STRETTO=()=>matchMedia('(max-width:760px)').matches, alto=()=>document.documentElement.style.setProperty('--alto',document.querySelector('.top').offsetHeight+'px');
+addEventListener('resize',alto); setTimeout(alto,0);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ore]'); if(b){ORE=+b.dataset.ore; caricaLinea()}});
 function tipo(r){return r.calo>-0.02?['Ritocco','rit']:r.passi>1?['A piccoli passi','passi']:['Calo forte','forte']}
 function pannello(r){
   const dx=document.getElementById('dx'); if(!r||!linea||lineaK!==scelta){return}
-  const pt=linea.punti||[], v=(linea.value||[]).find(x=>x.si===r.si), cr=carrello(r), gb=v?.serie?.gb?.length?v.serie.gb.map(p=>[p[0],p[1]]):[...(r.goldbet?[[r.t_ms,r.goldbet]]:[]),...(r.sosp?[[Date.now()-(cr.eta_s||1)*1000,null]]:cr.quota&&cr.quota!==r.goldbet?[[Math.max(Date.now()-(cr.eta_s||0)*1000,r.t_ms+1),cr.quota]]:[])], lim=linea.limiti||[];
+  const pt=linea.punti||[], v=(linea.value||[]).find(x=>x.si===r.si), cr=carrello(r), gbA=linea.gb||[], gbV=v?.serie?.gb?.length?v.serie.gb.map(p=>[p[0],p[1]]):[...(r.goldbet?[[r.t_ms,r.goldbet]]:[]),...(r.sosp?[[Date.now()-(cr.eta_s||1)*1000,null]]:cr.quota&&cr.quota!==r.goldbet?[[Math.max(Date.now()-(cr.eta_s||0)*1000,r.t_ms+1),cr.quota]]:[])], lim=linea.limiti||[];
+  const gb=gbA.length?[...gbA,...gbV.filter(x=>x[0]>gbA[gbA.length-1][0])]:gbV, giorni=(Date.now()-(pt.length?pt[0][0]:Date.now()))>864e5, oraL=t=>giorni?new Date(t).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+ora(t):ora(t);
   const p=String(r.partita||'').split(' - '), fine=Date.now(), t0=Math.min(pt.length?pt[0][0]:fine-6e5,gb.length?gb[0][0]:fine), W=510,H=220;
   const vals=[...pt.flatMap(x=>[x[1],x[2]]),...gb.map(x=>x[1])].filter(x=>x), lo=Math.min(...vals)*0.985, hi=Math.max(...vals)*1.015;
   const X=t=>46+(W-58)*(t-t0)/Math.max(1,fine-t0), Y=y=>12+(H-50)*(hi-y)/Math.max(1e-9,hi-lo);
@@ -118,7 +154,7 @@ function pannello(r){
   const fasce=[...(v?.fasce||[]),...(v?[[v.trovata_ms,v.finita_ms||fine]]:[])].map(f=>`<rect x="${X(Math.max(t0,f[0]))}" y="12" width="${Math.max(1,X(f[1])-X(Math.max(t0,f[0])))}" height="${H-50}" class="b"/>`).join('');
   const lims=lim.map((x,i)=>{const x1=X(Math.max(t0,x[0])),x2=X(i+1<lim.length?lim[i+1][0]:fine),h=4+14*x[1]/mL;return `<rect x="${x1}" y="${H-22-h}" width="${Math.max(1,x2-x1)}" height="${h}" class="l"/>`}).join('');
   G={pt,gb,lim,X,t0,fine,W,H,v};
-  const svg=vals.length?`<svg id="graf" viewBox="0 0 ${W} ${H}">${assi}${fasce}${lims}${passo(pt.map(x=>[x[0],x[2]]),X,Y,'p',fine)}${passo(pt,X,Y,'o',fine)}${passo(gb,X,Y,'c',v?.finita_ms&&!gb.length?v.finita_ms:fine)}<line id="mir" class="mir" y1="12" y2="${H-22}" style="display:none"/><text x="46" y="${H-4}" class="t">${ora(t0)}</text><text x="${W-12}" y="${H-4}" class="t" text-anchor="end">${ora(fine)} · ${pt.length} cambi</text></svg>`:'<div class="vuoto">Nessuna storia per questa linea (il bot tiene gli ultimi cambi da quando è partito).</div>';
+  const svg=vals.length?`<svg id="graf" viewBox="0 0 ${W} ${H}">${assi}${fasce}${lims}${passo(pt.map(x=>[x[0],x[2]]),X,Y,'p',fine)}${passo(pt,X,Y,'o',fine)}${passo(gb,X,Y,'c',v?.finita_ms&&!gb.length?v.finita_ms:fine)}<line id="mir" class="mir" y1="12" y2="${H-22}" style="display:none"/><text x="46" y="${H-4}" class="t">${oraL(t0)}</text><text x="${W-12}" y="${H-4}" class="t" text-anchor="end">${ora(fine)} · ${pt.length} cambi</text></svg>`:'<div class="vuoto">Nessuna storia per questa linea (il bot tiene gli ultimi cambi da quando è partito).</div>';
   const tt=tent[r.si]||[], rif=tt.filter(x=>x.esito==='rifiutata').length, acc=tt.filter(x=>x.esito==='accettata').length;
   const frase=`Sceso del ${q(-r.calo*100,1)}%${max[0]?' dal massimo delle '+ora(max[0]):''} (${pt.length} cambi${r.passi>1?', a piccoli passi':', quasi in un colpo'}).`
     +(v?` Goldbet ${v.finita_ms?'è stata value per '+Math.round((v.finita_ms-v.trovata_ms)/1000)+' s: '+E(v.motivo||''):'è value da '+Math.round((fine-v.trovata_ms)/1000)+' s'}.`:r.gb?` Goldbet a ${q(r.gb)}${r.val!=null?' ('+pc(r.val)+' sulla NVP)':''}.`:' Linea non confrontata con Goldbet.')
@@ -126,26 +162,32 @@ function pannello(r){
   const cambi=pt.slice(-18).reverse().map(x=>{const l=[...lim].reverse().find(y=>y[0]<=x[0]),g=[...gb].reverse().find(y=>y[0]<=x[0]);return `<tr><td>${ora(x[0],1)}</td><td class="num nvp">${q(x[2],3)}</td><td class="num">${q(x[1],3)}</td><td class="num gbq">${g?(g[1]==null?'sospesa':q(g[1])):'–'}</td><td class="num">${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}</td></tr>`}).join('');
   const ev=(v?.eventi||[]).slice(-8).reverse().map(e=>`<div class="m">${ora(e.t_ms,1)} · ${E(e.cosa)}</div>`).join('');
   dx.innerHTML=`<b class="h">C: ${E(p[0])}</b><br><b class="a">O: ${E(p.slice(1).join(' - '))}</b><div class="m">${E(r.selezione)} · ${E(r.lega)} · inizia ${tra(r.inizio_ms)}</div>
-<div class="card"><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><br>${frase}</div>${svg}
+<div class="card"><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><br>${frase}</div>
+${WEB?'':`<div class="ore">Storia ${[[1,'1 ora'],[6,'6 ore'],[24,'24 ore'],[0,'Tutta']].map(([h,n])=>`<button data-ore="${h}" class="${ORE===h?'on':''}">${n}</button>`).join('')}${linea.dal?`<span class="m"> · in archivio dal ${new Date(linea.dal).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})} ${ora(linea.dal)}</span>`:''}</div>`}${svg}
 <div class="leg"><span><i style="background:#3ecf8e"></i>NVP</span><span><i style="background:#5aa9f0"></i>Quota Pinnacle</span><span><i style="background:#e8a23d"></i>Goldbet</span><span><i style="background:#8f6bd6"></i>Limite</span><span><i style="background:#3ecf8e;opacity:.4;height:9px"></i>value</span></div>
 ${ev?'<div class="card">'+ev+'</div>':''}<table><thead><tr><th>Ora</th><th class="num">NVP</th><th class="num">Pinnacle</th><th class="num">Goldbet</th><th class="num">Limite</th></tr></thead><tbody>${cambi}</tbody></table>`;
 }
 async function caricaLinea(){ if(!scelta)return; const r=righe().find(x=>K(x)===scelta); if(!r)return;
   if(WEB){const a=dati.ascolto||{}, l=linee.get(scelta)||{}; linea={punti:l.punti||[],limiti:l.limiti||[],value:[...(a.value_vive||[]),...(a.value_seguite||[])].filter(v=>v.numero===r.numero)}; lineaK=scelta; pannello(r); return}
-  try{const d=await (await fetch(`/api/linea?numero=${r.numero}&k=${encodeURIComponent(JSON.stringify(r.chiave))}`)).json(); if(K(r)===scelta){linea=d;lineaK=scelta;pannello(r)}}catch(e){} }
+  try{const d=await (await fetch(`/api/linea?numero=${r.numero}&k=${encodeURIComponent(JSON.stringify(r.chiave))}${r.si?'&si='+r.si:''}&ore=${ORE}`)).json(); if(K(r)===scelta){linea=d;lineaK=scelta;pannello(r)}}catch(e){} }
 async function giro(){ try{let d=await (await fetch(WEB?'/valuebet/dati/ascolto/':'/api/dati',OPZ)).json(); if(WEB){eta=d.creato_ms; d={ascolto:{...d,cali_giri:d.cali||[]}}}
   document.getElementById('vivo').className='dot'+(WEB&&Date.now()-eta>60000?' ko':''); if(!pausa){dati=d;disegna()}}catch(e){document.getElementById('vivo').className='dot ko'} }
 async function giroTent(){ try{const d=await (await fetch(WEB?'/valuebet/dati/ascolto_recenti/':'/api/recenti',OPZ)).json(); tent={}; for(const x of d.tentativi||[]){(tent[x.si]=tent[x.si]||[]).push(x)}}catch(e){} }
 document.addEventListener('click',e=>{const f=e.target.closest('[data-f]'),tr=e.target.closest('#righe tr');
   if(f){const k=f.dataset.f; if(k==='pausa')pausa=!pausa; else if(k.startsWith('s:'))F.sport=k.slice(2); else if(k==='azzera'){for(const x in F)F[x]=''} document.activeElement.blur(); disegna(); filtri()}
-  else if(tr){const n=+tr.dataset.n; if(n){aperte.has(n)?aperte.delete(n):aperte.add(n)} scelta=tr.dataset.k; linea=null; document.getElementById('dx').innerHTML='<div class="vuoto">Carico…</div>'; disegna(); caricaLinea()}});
-document.addEventListener('pointermove',e=>{const n=document.getElementById('nuv'),s=e.target.closest&&e.target.closest('#graf'); if(!s||!G){n.style.display='none';return}
+  else if(e.target.id==='chiudi'){scelta=null; linea=null; document.body.classList.remove('aperto'); disegna()}
+  else if(tr){const n=+tr.dataset.n, piu=e.target.closest('.piu');
+    // sul telefono: «altre N linee» apre solo le linee, il resto della scheda apre il grafico a tutto schermo
+    if(STRETTO()){ if(piu){aperte.has(n)?aperte.delete(n):aperte.add(n); disegna(); return} document.body.classList.add('aperto') }
+    else if(n){aperte.has(n)?aperte.delete(n):aperte.add(n)} scelta=tr.dataset.k; linea=null; document.getElementById('dx').innerHTML='<div class="vuoto">Carico…</div>'; disegna(); caricaLinea()}});
+const nuvola=e=>{const n=document.getElementById('nuv'),s=e.target.closest&&e.target.closest('#graf'); if(!s||!G){n.style.display='none';return}
   const b=s.getBoundingClientRect(), x=(e.clientX-b.left)/b.width*G.W, t=G.t0+(x-46)/(G.W-58)*(G.fine-G.t0); if(t<G.t0||t>G.fine){n.style.display='none';return}
   const ult=(a)=>[...a].reverse().find(p=>p[0]<=t), p=ult(G.pt), g=ult(G.gb), l=ult(G.lim), m=document.getElementById('mir');
   m.setAttribute('x1',x);m.setAttribute('x2',x);m.style.display='';
   const val=g&&g[1]&&p&&p[2]?g[1]/p[2]-1:null, dv=G.v?(t-G.v.trovata_ms)/1000:null;
   n.innerHTML=`<b>${ora(t,1)}</b>${dv!=null?' · '+(dv>=0?q(dv,1)+' s dalla nascita':q(-dv,1)+' s prima della value'):''}<br>NVP ${p?q(p[2],3):'–'} · Pinnacle ${p?q(p[1],3):'–'}<br>Goldbet ${g?(g[1]==null?'sospesa':q(g[1])):'–'} · Value ${pc(val)}<br>Limite ${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}`;
-  n.style.display='block'; n.style.left=Math.min(innerWidth-230,e.clientX+14)+'px'; n.style.top=(e.clientY+14)+'px'});
+  n.style.display='block'; n.style.left=Math.max(6,Math.min(innerWidth-n.offsetWidth-6,e.clientX+14))+'px'; n.style.top=(STRETTO()?Math.max(6,e.clientY-n.offsetHeight-24):e.clientY+14)+'px'};
+document.addEventListener('pointermove',nuvola); document.addEventListener('pointerdown',nuvola);
 document.addEventListener('change',e=>{const x=e.target.closest('[data-s]'); if(x){F[x.dataset.s]=x.value; x.blur(); disegna()}});
 document.addEventListener('input',e=>{if(e.target.id==='f-testo'){F.testo=e.target.value; const fuoco=document.activeElement; disegna()}});
 let eta=0;
