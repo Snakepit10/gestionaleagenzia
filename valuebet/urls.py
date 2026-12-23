@@ -7,6 +7,7 @@ app_name = 'valuebet'
 urlpatterns = [
     path('', pagine.giocate, name='home'),
     path('ascolto/', pagine.ascolto, name='ascolto'),
+    path('terminale/', pagine.terminale, name='terminale'),
     path('giocate/', pagine.lista, name='lista'),
     path('giocate/analisi/', pagine.analisi, name='analisi'),
     path('strategie/', pagine.strategie, name='strategie'),

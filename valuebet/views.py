@@ -26,7 +26,7 @@ from . import magazzino, totp
 from . import mappatura as mappa
 from .models import Accesso, Istantanea, SecondoFattore
 
-NOMI = {'pagina', 'stato', 'partite', 'rapporti', 'analisi_stato', 'analisi_schede', 'ascolto', 'ascolto_storico'}
+NOMI = {'pagina', 'stato', 'partite', 'rapporti', 'analisi_stato', 'analisi_schede', 'ascolto', 'ascolto_storico', 'ascolto_recenti', 'ascolto_linee'}
 MASSIMO_ARRIVO = 8 * 1024 * 1024
 MASSIMO_APERTO = 40 * 1024 * 1024
 ERRORI_MASSIMI = 5

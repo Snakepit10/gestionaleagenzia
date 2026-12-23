@@ -1,0 +1,156 @@
+{# Copia di bot_pinnacle/terminale.html del PC di casa (23/12/2026): si rifà copiando quel file tra i due segni #}{% verbatim %}<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>Valuebet · terminale</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box} html,body{height:100%}
+body{margin:0;background:#0b0e12;color:#d8dee6;font:13px "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+.top{display:flex;gap:12px;align-items:center;padding:9px 14px;border-bottom:1px solid #1f2630;flex-wrap:wrap}
+.top b{font-size:15px;letter-spacing:.5px} .top a{color:#5aa9f0;text-decoration:none}
+.dot{color:#3ecf8e}.dot.ko{color:#ff6b5e} .gr{color:#8f9aa8}
+.bt{border:1px solid #2a3340;border-radius:6px;padding:4px 10px;color:#aeb8c4;background:none;font:inherit;cursor:pointer;white-space:nowrap}
+.bt.on{background:#e8a23d;color:#111;border-color:#e8a23d;font-weight:700} .sp{margin-left:auto}
+.filtri select{background:#0b0e12;color:inherit;border:0;font:inherit;outline:0} .filtri label.on select{background:#e8a23d;color:#111} .filtri input::placeholder{color:#7f8a98}
+.filtri{display:flex;align-items:center;gap:8px;padding:9px 14px;flex-wrap:wrap;border-bottom:1px solid #1f2630}
+.wrap{display:flex;flex:1;min-height:0} .sx{flex:1;overflow:auto;border-right:1px solid #1f2630} .dx{width:540px;overflow:auto;padding:12px 14px}
+table{border-collapse:collapse;width:100%} th{position:sticky;top:0;background:#0b0e12;text-align:left;color:#7f8a98;font-weight:500;padding:6px 9px;border-bottom:1px solid #1f2630;font-size:12px;z-index:1}
+td{padding:8px 9px;border-bottom:1px solid #171c23;vertical-align:top}
+.sx tbody tr{cursor:pointer} .sx tbody tr:hover td{background:#10151b} tr.sel td{background:#141a22!important}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap} th.num{text-align:right}
+.ora{color:#8f9aa8;font-size:12px} .h{color:#e8a23d;font-weight:600} .a{color:#5aa9f0;font-weight:600} .m{color:#7f8a98;font-size:12px;margin-top:2px} .s{color:#5aa9f0}
+.tag{border-radius:4px;padding:2px 7px;font-weight:700;font-size:12px;white-space:nowrap}
+.tag.rit{background:#22272f;color:#9aa5b2;border:1px solid #343c47} .tag.forte{background:#12482f;color:#5ee0a0;border:1px solid #2c8f61} .tag.passi{background:#16304d;color:#7fc0ff;border:1px solid #2f6ea8}
+.nvp{color:#3ecf8e;font-weight:700} .calo{color:#ff6b5e} .gbq{color:#e8a23d}
+.var{display:inline-block;min-width:58px;text-align:center;border-radius:5px;padding:2px 7px;font-weight:700;background:#2a3039}
+.var.su{background:#1f8f5f;color:#fff} .var.giu{background:#c0392b;color:#fff}
+.pill{border-radius:10px;padding:2px 9px;background:#222831;color:#aeb8c4;font-size:12px;white-space:nowrap}
+.pill.r{background:#4a1f1b;color:#ff8f84} .pill.v{background:#143d2b;color:#5ee0a0} .pill.g{background:#1f8f5f;color:#fff}
+.card{border:1px solid #222a35;border-radius:8px;padding:10px 12px;margin:10px 0;background:#10151b;color:#aeb8c4;line-height:1.5}
+svg{width:100%;height:auto;display:block} .g{stroke:#1d242d} .t{fill:#7f8a98;font-size:10px}
+.p{stroke:#3ecf8e;fill:none;stroke-width:1.6} .o{stroke:#5aa9f0;fill:none;stroke-width:1.6} .c{stroke:#e8a23d;fill:none;stroke-width:2}
+.b{fill:#3ecf8e;opacity:.12} .l{fill:#8f6bd6;opacity:.5} .mir{stroke:#cfd6df;stroke-dasharray:3 3;opacity:.7}
+.leg{display:flex;gap:14px;color:#aeb8c4;font-size:12px;margin:4px 0 10px;flex-wrap:wrap} .leg i{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:middle}
+#nuv{position:fixed;display:none;background:#1a212b;border:1px solid #344152;border-radius:7px;padding:7px 10px;font-size:12px;line-height:1.5;pointer-events:none;z-index:9;box-shadow:0 4px 14px #0008}
+.piu{color:#5aa9f0;font-size:12px;margin-top:4px} tr.figlia td{background:#0e1218;padding-top:5px;padding-bottom:5px} .vuoto{color:#7f8a98;padding:30px 14px}
+@media(max-width:1100px){.wrap{flex-direction:column}.dx{width:auto;border-top:1px solid #1f2630}}
+</style></head><body>
+<div class="top"><b>VALUEBET <span style="color:#5aa9f0">TERMINALE</span></b><span id="vivo" class="dot">●</span><span id="riga" class="gr"></span>
+<span class="sp bt" id="k1"></span><span class="bt" id="k2"></span><span class="bt" id="k3"></span><a id="casa" href="/">Pagina delle value →</a></div>
+<div class="filtri" id="filtri"></div>
+<div class="wrap"><div class="sx"><table><thead><tr><th>Partita</th><th>Inizio</th><th>Avviso</th><th>Selezione</th><th class="num">Pinnacle</th><th class="num">NVP</th><th class="num">Calo</th><th class="num">Goldbet</th><th class="num">Value</th><th class="num">Limite</th><th>Stato</th></tr></thead><tbody id="righe"></tbody></table><div id="vuoto" class="vuoto"></div></div>
+<div class="dx" id="dx"><div class="vuoto">Clicca una riga per vedere il grafico e i cambi della linea.</div></div></div>
+<div id="nuv"></div>
+<script>
+const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const q=(x,d=2)=>x==null||isNaN(x)?'–':Number(x).toFixed(d).replace('.',',');
+const pc=(x,d=1)=>x==null||isNaN(x)?'–':(x>0?'+':x<0?'−':'')+Math.abs(x*100).toFixed(d).replace('.',',')+'%';
+const ora=(ms,s)=>ms?new Date(ms).toLocaleTimeString('it-IT',s?{}:{hour:'2-digit',minute:'2-digit'}):'–';
+const fa=ms=>{const s=Math.max(0,(Date.now()-ms)/1000);return s<60?Math.round(s)+' s fa':s<3600?Math.round(s/60)+' min fa':(s/3600).toFixed(1).replace('.',',')+' h fa'};
+const tra=ms=>{const m=(ms-Date.now())/60000;return m<=0?'iniziata':m<90?'tra '+Math.round(m)+' min':'tra '+(m/60).toFixed(1).replace('.',',')+' h'};
+const SPORT={Soccer:'⚽ Calcio',Basketball:'🏀 Basket',Tennis:'🎾 Tennis'};
+const WEB=location.pathname.startsWith('/valuebet'), OPZ=WEB?{credentials:'same-origin',cache:'no-cache'}:{cache:'no-store'};
+let linee=new Map(), dati=null, tent={}, pausa=false, scelta=null, F={sport:'',calo:'',value:'',limite:'',entro:'',mercato:'',stato:'',tipo:'',testo:''}, linea=null, lineaK=null;
+const K=r=>r.numero+'|'+JSON.stringify(r.chiave);
+function carrello(r){const c=r.carrello;if(c==null)return{};if(typeof c==='number')return{quota:c};return c}
+function righe(){
+  const a=dati?.ascolto||{}, per=new Map(), vive=new Map((a.value_vive||[]).map(v=>[v.si,v])), seg=new Map((a.value_seguite||[]).map(v=>[v.si,v]));
+  for(const r of a.cali_giri||[]){const k=K(r),p=per.get(k);per.set(k,{...r,passi:(p?p.passi:0)+1,prima:p&&Date.now()-p.t_ms<6e5?Math.max(p.prima,r.prima):r.prima})}
+  return [...per.values()].map(r=>{const c=carrello(r),v=vive.get(r.si),s=seg.get(r.si);
+    const sosp=c.stato==='sospesa'||c.stato==='assente', gb=sosp?null:(c.quota??v?.carrello??r.goldbet), nvp=v?.nvp??r.nvp;
+    const val=gb&&nvp&&r.si!=null?gb/nvp-1:null, tt=tent[r.si]||[];
+    let st=['–',''];
+    if(tt.some(x=>x.esito==='accettata'))st=['giocata','g'];else if(tt.some(x=>x.esito==='rifiutata'))st=['rifiutata','r'];
+    else if(sosp)st=['sospesa',''];else if(v)st=['value viva','v'];else if(s)st=['value chiusa',''];
+    else if(r.esito&&r.esito!=='value')st=[r.esito.replace('Goldbet ','').slice(0,34),''];
+    return {...r,gb,sosp,nvpOra:nvp,val,st,viva:!!v,calo:r.dopo/r.prima-1}}).sort((x,y)=>y.t_ms-x.t_ms);
+}
+function filtri(){
+  const sp=[...new Set(((dati?.ascolto||{}).cali_giri||[]).map(r=>r.sport))].filter(Boolean);
+  if(document.activeElement&&['SELECT','INPUT'].includes(document.activeElement.tagName)&&document.activeElement.closest('#filtri'))return;
+  const sel=(id,nome,op)=>`<label class="bt ${F[id]?'on':''}" style="padding:2px 6px">${nome} <select data-s="${id}">${op.map(o=>`<option value="${o[0]}" ${F[id]===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>`;
+  const b=(id,testo,on)=>`<button class="bt ${on?'on':''}" data-f="${id}">${testo}</button>`;
+  document.getElementById('filtri').innerHTML=b('pausa',pausa?'▶ Riprendi':'⏸ Pausa',pausa)+b('s:','Tutti',!F.sport)+sp.map(s=>b('s:'+s,(SPORT[s]||s).replace(/^\S+ /,''),F.sport===s)).join('')+sel('calo','Calo',[['','tutti'],['1','da 1%'],['2','da 2%'],['3','da 3%'],['5','da 5%'],['8','da 8%']])
+   +sel('value','Value',[['','tutte'],['0','sopra 0'],['2','da 2%'],['3','da 3%'],['5','da 5%'],['8','da 8%']])
+   +sel('limite','Limite',[['','tutti'],['250','da 250'],['500','da 500'],['1000','da 1.000'],['2000','da 2.000']])
+   +sel('entro','Inizio',[['','sempre'],['2','entro 2 h'],['6','entro 6 h'],['12','entro 12 h'],['24','entro 24 h']])
+   +sel('mercato','Mercato',[['','tutti'],['moneyline','Esito finale'],['handicap','Handicap'],['total','Under/Over']])
+   +sel('tipo','Avviso',[['','tutti'],['forte','Calo forte'],['passi','A piccoli passi'],['rit','Ritocco']])
+   +sel('stato','Stato',[['','tutti'],['gb','quotata da Goldbet'],['viva','value viva'],['rifiutata','rifiutata'],['giocata','giocata'],['sospesa','sospesa']])
+   +`<input class="bt" id="f-testo" placeholder="⌕ squadra o campionato" value="${E(F.testo)}" style="width:190px;cursor:text">`
+   +(Object.values(F).some(x=>x)?b('azzera','✕ Togli filtri',false):'');
+}
+function disegna(){
+  if(!dati)return; const a=dati.ascolto||{}, tutte=righe();
+  const tx=F.testo.trim().toLowerCase(), merc=k=>String(k[1]||'').toLowerCase();
+  const el=tutte.filter(r=>(!F.sport||r.sport===F.sport)&&(!F.calo||r.calo<=-F.calo/100)&&(F.value===''||(r.val!=null&&(F.value==='0'?r.val>0:r.val>=F.value/100)))
+    &&(!F.limite||(r.limite||0)>=+F.limite)&&(!F.entro||r.inizio_ms-Date.now()<=F.entro*3.6e6)
+    &&(!F.mercato||(F.mercato==='handicap'?/hand|spread/.test(merc(r.chiave)):F.mercato==='total'?/total|ou|over/.test(merc(r.chiave)):/money|1x2|ml/.test(merc(r.chiave))))
+    &&(!F.tipo||tipo(r)[1]===F.tipo)&&(!F.stato||(F.stato==='gb'?r.gb!=null||r.sosp:F.stato==='viva'?r.viva:F.stato==='sospesa'?r.sosp:r.st[0]===F.stato))
+    &&(!tx||(r.partita+' '+r.lega).toLowerCase().includes(tx)));
+  const gruppi=new Map(); for(const r of el){(gruppi.get(r.numero)||gruppi.set(r.numero,[]).get(r.numero)).push(r)}
+  const peso=r=>[r.val!=null?1:0,r.val??0,-r.calo], meglio=(x,y)=>{const a=peso(x),b=peso(y);for(let i=0;i<3;i++){if(a[i]!==b[i])return b[i]-a[i]}return 0};
+  const vista=[]; for(const [n,g] of [...gruppi].sort((x,y)=>Math.max(...y[1].map(r=>r.t_ms))-Math.max(...x[1].map(r=>r.t_ms)))){g.sort(meglio);
+    vista.push({...g[0],capo:true,altre:g.length-1}); if(aperte.has(n))for(const r of g.slice(1))vista.push({...r,figlia:true})}
+  document.getElementById('righe').innerHTML=vista.slice(0,300).map(r=>{const p=String(r.partita||'').split(' - ');
+    if(r.figlia)return `<tr data-k="${E(K(r))}" class="figlia ${scelta===K(r)?'sel':''}"><td class="m" style="padding-left:22px">↳ altra linea</td><td></td>`+celle(r)+'</tr>';
+    return `<tr data-k="${E(K(r))}" data-n="${r.numero}" class="${scelta===K(r)?'sel':''}"><td><div class="ora">${new Date(r.inizio_ms).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div><b class="h">${E(p[0])}</b><br><b class="a">${E(p.slice(1).join(' - '))}</b><div class="m">${E(SPORT[r.sport]||r.sport)} · ${E(r.lega)}</div>${r.altre?`<div class="piu">${aperte.has(r.numero)?'▾ chiudi le':'▸ altre'} ${r.altre} linee</div>`:''}</td>
+<td class="gr">${tra(r.inizio_ms)}</td>`+celle(r)+'</tr>'}).join('');
+  function celle(r){return `<td><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><div class="m">${fa(r.t_ms)}${r.passi>1?' · '+r.passi+' passi':''}</div></td>
+<td><span class="s">${E(String(r.selezione).replace(/ \([^)]*\)$/,''))}</span><div class="m">${E((String(r.selezione).match(/\(([^)]*)\)$/)||[])[1]||'')}${r.chiave[0]&&r.chiave[0]!=='match'&&r.chiave[0]!==0?' · 1° tempo':''}</div></td>
+<td class="num">${q(r.prima,3)} → ${q(r.dopo,3)}</td><td class="num nvp">${q(r.nvpOra,3)}</td><td class="num calo">${pc(r.calo)} ↘</td>
+<td class="num gbq">${r.sosp?'sospesa':q(r.gb)}</td><td class="num"><span class="var ${r.val>0?'su':r.val<0?'giu':''}">${pc(r.val)}</span></td><td class="num">${r.limite!=null?Math.round(r.limite).toLocaleString('it-IT'):'–'}</td><td><span class="pill ${r.st[1]}">${E(r.st[0])}</span></td>`}
+  document.getElementById('vuoto').textContent=el.length?'':(tutte.length?'Nessun calo con questi filtri.':'Nessun calo visto da quando il bot è partito. I cali compaiono qui appena Pinnacle muove una quota.');
+  const pin=a.pinnapi||{}; document.getElementById('riga').textContent=(WEB?`dati di ${Math.max(0,Math.round((Date.now()-eta)/1000))} s fa · `:'')+`pinnapi ${pin.stato||'–'} · ${pin.partite??'–'} partite · ${new Set(tutte.map(r=>r.numero)).size} partite con un calo, ${tutte.length} linee`;
+  document.getElementById('k1').textContent='Value vive '+(a.value_vive||[]).length; document.getElementById('k2').textContent='Appena chiuse '+(a.value_seguite||[]).length;
+  document.getElementById('k3').textContent='Calo→confronto '+(a.calo_confronto_s!=null?q(a.calo_confronto_s,1)+' s':'–');
+  filtri(); if(scelta)pannello(tutte.find(r=>K(r)===scelta));
+}
+function passo(pt,X,Y,cls,fine){let d='',ap=false;pt.forEach((p,i)=>{if(p[1]==null){ap=false;return}const x2=X(i+1<pt.length?pt[i+1][0]:fine);d+=(ap?`V${Y(p[1]).toFixed(1)}`:`M${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`)+`H${x2.toFixed(1)}`;ap=true});return `<path d="${d}" class="${cls}"/>`}
+let G=null, aperte=new Set();
+function tipo(r){return r.calo>-0.02?['Ritocco','rit']:r.passi>1?['A piccoli passi','passi']:['Calo forte','forte']}
+function pannello(r){
+  const dx=document.getElementById('dx'); if(!r||!linea||lineaK!==scelta){return}
+  const pt=linea.punti||[], v=(linea.value||[]).find(x=>x.si===r.si), cr=carrello(r), gb=v?.serie?.gb?.length?v.serie.gb.map(p=>[p[0],p[1]]):[...(r.goldbet?[[r.t_ms,r.goldbet]]:[]),...(r.sosp?[[Date.now()-(cr.eta_s||1)*1000,null]]:cr.quota&&cr.quota!==r.goldbet?[[Math.max(Date.now()-(cr.eta_s||0)*1000,r.t_ms+1),cr.quota]]:[])], lim=linea.limiti||[];
+  const p=String(r.partita||'').split(' - '), fine=Date.now(), t0=Math.min(pt.length?pt[0][0]:fine-6e5,gb.length?gb[0][0]:fine), W=510,H=220;
+  const vals=[...pt.flatMap(x=>[x[1],x[2]]),...gb.map(x=>x[1])].filter(x=>x), lo=Math.min(...vals)*0.985, hi=Math.max(...vals)*1.015;
+  const X=t=>46+(W-58)*(t-t0)/Math.max(1,fine-t0), Y=y=>12+(H-50)*(hi-y)/Math.max(1e-9,hi-lo);
+  const max=pt.reduce((m,x)=>x[1]>m[1]?x:m,pt[0]||[0,0]), mL=Math.max(1,...lim.map(x=>x[1]));
+  let assi='';for(let i=0;i<4;i++){const y=lo+(hi-lo)*(i+.5)/4;assi+=`<line x1="46" x2="${W-12}" y1="${Y(y)}" y2="${Y(y)}" class="g"/><text x="40" y="${Y(y)+4}" class="t" text-anchor="end">${q(y)}</text>`}
+  const fasce=[...(v?.fasce||[]),...(v?[[v.trovata_ms,v.finita_ms||fine]]:[])].map(f=>`<rect x="${X(Math.max(t0,f[0]))}" y="12" width="${Math.max(1,X(f[1])-X(Math.max(t0,f[0])))}" height="${H-50}" class="b"/>`).join('');
+  const lims=lim.map((x,i)=>{const x1=X(Math.max(t0,x[0])),x2=X(i+1<lim.length?lim[i+1][0]:fine),h=4+14*x[1]/mL;return `<rect x="${x1}" y="${H-22-h}" width="${Math.max(1,x2-x1)}" height="${h}" class="l"/>`}).join('');
+  G={pt,gb,lim,X,t0,fine,W,H,v};
+  const svg=vals.length?`<svg id="graf" viewBox="0 0 ${W} ${H}">${assi}${fasce}${lims}${passo(pt.map(x=>[x[0],x[2]]),X,Y,'p',fine)}${passo(pt,X,Y,'o',fine)}${passo(gb,X,Y,'c',v?.finita_ms&&!gb.length?v.finita_ms:fine)}<line id="mir" class="mir" y1="12" y2="${H-22}" style="display:none"/><text x="46" y="${H-4}" class="t">${ora(t0)}</text><text x="${W-12}" y="${H-4}" class="t" text-anchor="end">${ora(fine)} · ${pt.length} cambi</text></svg>`:'<div class="vuoto">Nessuna storia per questa linea (il bot tiene gli ultimi cambi da quando è partito).</div>';
+  const tt=tent[r.si]||[], rif=tt.filter(x=>x.esito==='rifiutata').length, acc=tt.filter(x=>x.esito==='accettata').length;
+  const frase=`Sceso del ${q(-r.calo*100,1)}%${max[0]?' dal massimo delle '+ora(max[0]):''} (${pt.length} cambi${r.passi>1?', a piccoli passi':', quasi in un colpo'}).`
+    +(v?` Goldbet ${v.finita_ms?'è stata value per '+Math.round((v.finita_ms-v.trovata_ms)/1000)+' s: '+E(v.motivo||''):'è value da '+Math.round((fine-v.trovata_ms)/1000)+' s'}.`:r.gb?` Goldbet a ${q(r.gb)}${r.val!=null?' ('+pc(r.val)+' sulla NVP)':''}.`:' Linea non confrontata con Goldbet.')
+    +(acc?` <b style="color:#5ee0a0">${acc} giocata accettata</b>.`:'')+(rif?` <b style="color:#ff8f84">${rif} tentativ${rif>1?'i rifiutati':'o rifiutato'}</b>.`:'');
+  const cambi=pt.slice(-18).reverse().map(x=>{const l=[...lim].reverse().find(y=>y[0]<=x[0]),g=[...gb].reverse().find(y=>y[0]<=x[0]);return `<tr><td>${ora(x[0],1)}</td><td class="num nvp">${q(x[2],3)}</td><td class="num">${q(x[1],3)}</td><td class="num gbq">${g?(g[1]==null?'sospesa':q(g[1])):'–'}</td><td class="num">${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}</td></tr>`}).join('');
+  const ev=(v?.eventi||[]).slice(-8).reverse().map(e=>`<div class="m">${ora(e.t_ms,1)} · ${E(e.cosa)}</div>`).join('');
+  dx.innerHTML=`<b class="h">C: ${E(p[0])}</b><br><b class="a">O: ${E(p.slice(1).join(' - '))}</b><div class="m">${E(r.selezione)} · ${E(r.lega)} · inizia ${tra(r.inizio_ms)}</div>
+<div class="card"><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><br>${frase}</div>${svg}
+<div class="leg"><span><i style="background:#3ecf8e"></i>NVP</span><span><i style="background:#5aa9f0"></i>Quota Pinnacle</span><span><i style="background:#e8a23d"></i>Goldbet</span><span><i style="background:#8f6bd6"></i>Limite</span><span><i style="background:#3ecf8e;opacity:.4;height:9px"></i>value</span></div>
+${ev?'<div class="card">'+ev+'</div>':''}<table><thead><tr><th>Ora</th><th class="num">NVP</th><th class="num">Pinnacle</th><th class="num">Goldbet</th><th class="num">Limite</th></tr></thead><tbody>${cambi}</tbody></table>`;
+}
+async function caricaLinea(){ if(!scelta)return; const r=righe().find(x=>K(x)===scelta); if(!r)return;
+  if(WEB){const a=dati.ascolto||{}, l=linee.get(scelta)||{}; linea={punti:l.punti||[],limiti:l.limiti||[],value:[...(a.value_vive||[]),...(a.value_seguite||[])].filter(v=>v.numero===r.numero)}; lineaK=scelta; pannello(r); return}
+  try{const d=await (await fetch(`/api/linea?numero=${r.numero}&k=${encodeURIComponent(JSON.stringify(r.chiave))}`)).json(); if(K(r)===scelta){linea=d;lineaK=scelta;pannello(r)}}catch(e){} }
+async function giro(){ try{let d=await (await fetch(WEB?'/valuebet/dati/ascolto/':'/api/dati',OPZ)).json(); if(WEB){eta=d.creato_ms; d={ascolto:{...d,cali_giri:d.cali||[]}}}
+  document.getElementById('vivo').className='dot'+(WEB&&Date.now()-eta>60000?' ko':''); if(!pausa){dati=d;disegna()}}catch(e){document.getElementById('vivo').className='dot ko'} }
+async function giroTent(){ try{const d=await (await fetch(WEB?'/valuebet/dati/ascolto_recenti/':'/api/recenti',OPZ)).json(); tent={}; for(const x of d.tentativi||[]){(tent[x.si]=tent[x.si]||[]).push(x)}}catch(e){} }
+document.addEventListener('click',e=>{const f=e.target.closest('[data-f]'),tr=e.target.closest('#righe tr');
+  if(f){const k=f.dataset.f; if(k==='pausa')pausa=!pausa; else if(k.startsWith('s:'))F.sport=k.slice(2); else if(k==='azzera'){for(const x in F)F[x]=''} document.activeElement.blur(); disegna(); filtri()}
+  else if(tr){const n=+tr.dataset.n; if(n){aperte.has(n)?aperte.delete(n):aperte.add(n)} scelta=tr.dataset.k; linea=null; document.getElementById('dx').innerHTML='<div class="vuoto">Carico…</div>'; disegna(); caricaLinea()}});
+document.addEventListener('pointermove',e=>{const n=document.getElementById('nuv'),s=e.target.closest&&e.target.closest('#graf'); if(!s||!G){n.style.display='none';return}
+  const b=s.getBoundingClientRect(), x=(e.clientX-b.left)/b.width*G.W, t=G.t0+(x-46)/(G.W-58)*(G.fine-G.t0); if(t<G.t0||t>G.fine){n.style.display='none';return}
+  const ult=(a)=>[...a].reverse().find(p=>p[0]<=t), p=ult(G.pt), g=ult(G.gb), l=ult(G.lim), m=document.getElementById('mir');
+  m.setAttribute('x1',x);m.setAttribute('x2',x);m.style.display='';
+  const val=g&&g[1]&&p&&p[2]?g[1]/p[2]-1:null, dv=G.v?(t-G.v.trovata_ms)/1000:null;
+  n.innerHTML=`<b>${ora(t,1)}</b>${dv!=null?' · '+(dv>=0?q(dv,1)+' s dalla nascita':q(-dv,1)+' s prima della value'):''}<br>NVP ${p?q(p[2],3):'–'} · Pinnacle ${p?q(p[1],3):'–'}<br>Goldbet ${g?(g[1]==null?'sospesa':q(g[1])):'–'} · Value ${pc(val)}<br>Limite ${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}`;
+  n.style.display='block'; n.style.left=Math.min(innerWidth-230,e.clientX+14)+'px'; n.style.top=(e.clientY+14)+'px'});
+document.addEventListener('change',e=>{const x=e.target.closest('[data-s]'); if(x){F[x.dataset.s]=x.value; x.blur(); disegna()}});
+document.addEventListener('input',e=>{if(e.target.id==='f-testo'){F.testo=e.target.value; const fuoco=document.activeElement; disegna()}});
+let eta=0;
+async function giroLinee(){ try{const d=await (await fetch('/valuebet/dati/ascolto_linee/',OPZ)).json(); linee=new Map(d.map(x=>[K(x),x])); caricaLinea()}catch(e){} }
+if(WEB){document.getElementById('casa').href='/valuebet/ascolto/'; giroLinee(); setInterval(giroLinee,30000)}
+giro(); giroTent(); setInterval(giro,WEB?10000:2000); setInterval(giroTent,20000); setInterval(caricaLinea,5000);
+</script></body></html>
+{% endverbatim %}
