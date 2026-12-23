@@ -99,7 +99,7 @@ function righe(){
     if(tt.some(x=>x.esito==='accettata'))st=['giocata','g'];else if(tt.some(x=>x.esito==='rifiutata'))st=['rifiutata','r'];
     else if(sosp)st=['sospesa',''];else if(v)st=['value viva','v'];else if(s)st=['value chiusa',''];
     else if(r.esito&&r.esito!=='value')st=[r.esito.replace('Goldbet ','').slice(0,34),''];
-    return {...r,gb,sosp,nvpOra:nvp,val,st,viva:!!v,calo:r.senza?0:r.dopo/r.prima-1}}).sort((x,y)=>y.t_ms-x.t_ms);
+    return {...r,gb,sosp,nvpOra:nvp,val,st,viva:!!v,calo:r.senza?0:r.dopo/r.prima-1}}).filter(r=>r.si!=null&&!r.vicina).sort((x,y)=>y.t_ms-x.t_ms);
 }
 function filtri(){
   const sp=[...new Set(((dati?.ascolto||{}).cali_giri||[]).map(r=>r.sport))].filter(Boolean);
