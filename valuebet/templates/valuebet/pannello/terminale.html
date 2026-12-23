@@ -18,7 +18,7 @@ td{padding:8px 9px;border-bottom:1px solid #171c23;vertical-align:top}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap} th.num{text-align:right}
 .ora{color:#8f9aa8;font-size:12px} .h{color:#e8a23d;font-weight:600} .a{color:#5aa9f0;font-weight:600} .m{color:#7f8a98;font-size:12px;margin-top:2px} .s{color:#5aa9f0}
 .tag{border-radius:4px;padding:2px 7px;font-weight:700;font-size:12px;white-space:nowrap}
-.tag.rit{background:#22272f;color:#9aa5b2;border:1px solid #343c47} .tag.forte{background:#12482f;color:#5ee0a0;border:1px solid #2c8f61} .tag.passi{background:#16304d;color:#7fc0ff;border:1px solid #2f6ea8}
+.tag.fermo{background:#3a2f12;color:#f0c35a;border:1px solid #8a6d1f} .tag.altra{background:#2b2140;color:#c3a5f5;border:1px solid #6a4fb0} .tag.rit{background:#22272f;color:#9aa5b2;border:1px solid #343c47} .tag.forte{background:#12482f;color:#5ee0a0;border:1px solid #2c8f61} .tag.passi{background:#16304d;color:#7fc0ff;border:1px solid #2f6ea8}
 .nvp{color:#3ecf8e;font-weight:700} .calo{color:#ff6b5e} .gbq{color:#e8a23d}
 .var{display:inline-block;min-width:58px;text-align:center;border-radius:5px;padding:2px 7px;font-weight:700;background:#2a3039}
 .var.su{background:#1f8f5f;color:#fff} .var.giu{background:#c0392b;color:#fff}
@@ -86,6 +86,11 @@ function carrello(r){const c=r.carrello;if(c==null)return{};if(typeof c==='numbe
 function righe(){
   const a=dati?.ascolto||{}, per=new Map(), vive=new Map((a.value_vive||[]).map(v=>[v.si,v])), seg=new Map((a.value_seguite||[]).map(v=>[v.si,v]));
   for(const r of a.cali_giri||[]){const k=K(r),p=per.get(k);per.set(k,{...r,passi:(p?p.passi:0)+1,prima:p&&Date.now()-p.t_ms<6e5?Math.max(p.prima,r.prima):r.prima})}
+  // 24/12/2026, il titolare: «le value senza calo non le vediamo più?»: anche le value la cui linea non ha un calo
+  // (partita ferma, o calo visto su un'altra linea della partita) hanno la loro riga
+  for(const v of [...vive.values(),...seg.values()]){ if(!v.chiave_gb||v.numero==null)continue; const k=v.numero+'|'+JSON.stringify(v.chiave_gb); if(per.has(k))continue;
+    per.set(k,{numero:v.numero,chiave:v.chiave_gb,si:v.si,partita:v.partita,lega:v.lega,sport:v.sport,inizio_ms:v.inizio_ms,selezione:v.selezione,prima:null,dopo:null,nvp:v.nvp,goldbet:v.goldbet,limite:v.limite,t_ms:v.trovata_ms,
+      carrello:v.carrello_stato?{stato:v.carrello_stato,quota:v.carrello}:null,passi:0,senza:v.calo==='nessun calo'?'fermo':'altra',caloSu:v.calo}) }
   return [...per.values()].map(r=>{const c=carrello(r),v=vive.get(r.si),s=seg.get(r.si);
     const sosp=c.stato==='sospesa'||c.stato==='assente', gb=sosp?null:(c.quota??v?.carrello??r.goldbet), nvp=v?.nvp??r.nvp;
     const val=gb&&nvp&&r.si!=null?gb/nvp-1:null, tt=tent[r.si]||[];
@@ -93,7 +98,7 @@ function righe(){
     if(tt.some(x=>x.esito==='accettata'))st=['giocata','g'];else if(tt.some(x=>x.esito==='rifiutata'))st=['rifiutata','r'];
     else if(sosp)st=['sospesa',''];else if(v)st=['value viva','v'];else if(s)st=['value chiusa',''];
     else if(r.esito&&r.esito!=='value')st=[r.esito.replace('Goldbet ','').slice(0,34),''];
-    return {...r,gb,sosp,nvpOra:nvp,val,st,viva:!!v,calo:r.dopo/r.prima-1}}).sort((x,y)=>y.t_ms-x.t_ms);
+    return {...r,gb,sosp,nvpOra:nvp,val,st,viva:!!v,calo:r.senza?0:r.dopo/r.prima-1}}).sort((x,y)=>y.t_ms-x.t_ms);
 }
 function filtri(){
   const sp=[...new Set(((dati?.ascolto||{}).cali_giri||[]).map(r=>r.sport))].filter(Boolean);
@@ -105,7 +110,7 @@ function filtri(){
    +sel('limite','Limite',[['','tutti'],['250','da 250'],['500','da 500'],['1000','da 1.000'],['2000','da 2.000']])
    +sel('entro','Inizio',[['','sempre'],['2','entro 2 h'],['6','entro 6 h'],['12','entro 12 h'],['24','entro 24 h']])
    +sel('mercato','Mercato',[['','tutti'],['moneyline','Esito finale'],['handicap','Handicap'],['total','Under/Over']])
-   +sel('tipo','Avviso',[['','tutti'],['forte','Calo forte'],['passi','A piccoli passi'],['rit','Ritocco']])
+   +sel('tipo','Avviso',[['','tutti'],['forte','Calo forte'],['passi','A piccoli passi'],['rit','Ritocco'],['fermo','Senza calo'],['altra','Calo su altra linea']])
    +sel('stato','Stato',[['','tutti'],['gb','quotata da Goldbet'],['viva','value viva'],['rifiutata','rifiutata'],['giocata','giocata'],['sospesa','sospesa']])
    +`<input class="bt" id="f-testo" placeholder="⌕ squadra o campionato" value="${E(F.testo)}" style="width:190px;cursor:text">`
    +(Object.values(F).some(x=>x)?b('azzera','✕ Togli filtri',false):'');
@@ -128,7 +133,7 @@ function disegna(){
 <td class="gr">${tra(r.inizio_ms)}</td>`+celle(r)+'</tr>'}).join('');
   function celle(r){return `<td><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><div class="m">${fa(r.t_ms)}${r.passi>1?' · '+r.passi+' passi':''}</div></td>
 <td><span class="s">${E(String(r.selezione).replace(/ \([^)]*\)$/,''))}</span><div class="m">${E((String(r.selezione).match(/\(([^)]*)\)$/)||[])[1]||'')}${r.chiave[0]&&r.chiave[0]!=='match'&&r.chiave[0]!==0?' · 1° tempo':''}</div></td>
-<td class="num">${q(r.prima,3)} → ${q(r.dopo,3)}</td><td class="num nvp">${q(r.nvpOra,3)}</td><td class="num calo">${pc(r.calo)} ↘</td>
+<td class="num">${r.senza?'ferma':q(r.prima,3)+' → '+q(r.dopo,3)}</td><td class="num nvp">${q(r.nvpOra,3)}</td><td class="num calo">${r.senza?'<span class="gr">–</span>':pc(r.calo)+' ↘'}</td>
 <td class="num gbq">${r.sosp?'sospesa':q(r.gb)}</td><td class="num"><span class="var ${r.val>0?'su':r.val<0?'giu':''}">${pc(r.val)}</span></td><td class="num">${r.limite!=null?Math.round(r.limite).toLocaleString('it-IT'):'–'}</td><td><span class="pill ${r.st[1]}">${E(r.st[0])}</span></td>`}
   document.getElementById('vuoto').textContent=el.length?'':(tutte.length?'Nessun calo con questi filtri.':'Nessun calo visto da quando il bot è partito. I cali compaiono qui appena Pinnacle muove una quota.');
   const pin=a.pinnapi||{}; document.getElementById('riga').textContent=(WEB?`dati di ${Math.max(0,Math.round((Date.now()-eta)/1000))} s fa · `:'')+`pinnapi ${pin.stato||'–'} · ${pin.partite??'–'} partite · ${new Set(tutte.map(r=>r.numero)).size} partite con un calo, ${tutte.length} linee`;
@@ -141,7 +146,7 @@ let G=null, aperte=new Set(), ORE=6;
 const STRETTO=()=>matchMedia('(max-width:760px)').matches, alto=()=>document.documentElement.style.setProperty('--alto',document.querySelector('.top').offsetHeight+'px');
 addEventListener('resize',alto); setTimeout(alto,0);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ore]'); if(b){ORE=+b.dataset.ore; caricaLinea()}});
-function tipo(r){return r.calo>-0.02?['Ritocco','rit']:r.passi>1?['A piccoli passi','passi']:['Calo forte','forte']}
+function tipo(r){return r.senza==='fermo'?['Senza calo','fermo']:r.senza?['Calo su altra linea','altra']:r.calo>-0.02?['Ritocco','rit']:r.passi>1?['A piccoli passi','passi']:['Calo forte','forte']}
 function pannello(r){
   const dx=document.getElementById('dx'); if(!r||!linea||lineaK!==scelta){return}
   const pt=linea.punti||[], v=(linea.value||[]).find(x=>x.si===r.si), cr=carrello(r), gbA=linea.gb||[], gbV=v?.serie?.gb?.length?v.serie.gb.map(p=>[p[0],p[1]]):[...(r.goldbet?[[r.t_ms,r.goldbet]]:[]),...(r.sosp?[[Date.now()-(cr.eta_s||1)*1000,null]]:cr.quota&&cr.quota!==r.goldbet?[[Math.max(Date.now()-(cr.eta_s||0)*1000,r.t_ms+1),cr.quota]]:[])], lim=linea.limiti||[];
@@ -156,7 +161,7 @@ function pannello(r){
   G={pt,gb,lim,X,t0,fine,W,H,v};
   const svg=vals.length?`<svg id="graf" viewBox="0 0 ${W} ${H}">${assi}${fasce}${lims}${passo(pt.map(x=>[x[0],x[2]]),X,Y,'p',fine)}${passo(pt,X,Y,'o',fine)}${passo(gb,X,Y,'c',v?.finita_ms&&!gb.length?v.finita_ms:fine)}<line id="mir" class="mir" y1="12" y2="${H-22}" style="display:none"/><text x="46" y="${H-4}" class="t">${oraL(t0)}</text><text x="${W-12}" y="${H-4}" class="t" text-anchor="end">${ora(fine)} · ${pt.length} cambi</text></svg>`:'<div class="vuoto">Nessuna storia per questa linea (il bot tiene gli ultimi cambi da quando è partito).</div>';
   const tt=tent[r.si]||[], rif=tt.filter(x=>x.esito==='rifiutata').length, acc=tt.filter(x=>x.esito==='accettata').length;
-  const frase=`Sceso del ${q(-r.calo*100,1)}%${max[0]?' dal massimo delle '+ora(max[0]):''} (${pt.length} cambi${r.passi>1?', a piccoli passi':', quasi in un colpo'}).`
+  const frase=(r.senza==='fermo'?`Value trovata senza un calo di Pinnacle: il bot l'ha vista confrontando la partita, non per un movimento della quota (${pt.length} cambi nel grafico).`:r.senza?`Value su questa linea; il calo di Pinnacle è su ${E(r.caloSu||'un\'altra linea')}.`:'')+(r.senza?'':`Sceso del ${q(-r.calo*100,1)}%${max[0]?' dal massimo delle '+ora(max[0]):''} (${pt.length} cambi${r.passi>1?', a piccoli passi':', quasi in un colpo'}).`)
     +(v?` Goldbet ${v.finita_ms?'è stata value per '+Math.round((v.finita_ms-v.trovata_ms)/1000)+' s: '+E(v.motivo||''):'è value da '+Math.round((fine-v.trovata_ms)/1000)+' s'}.`:r.gb?` Goldbet a ${q(r.gb)}${r.val!=null?' ('+pc(r.val)+' sulla NVP)':''}.`:' Linea non confrontata con Goldbet.')
     +(acc?` <b style="color:#5ee0a0">${acc} giocata accettata</b>.`:'')+(rif?` <b style="color:#ff8f84">${rif} tentativ${rif>1?'i rifiutati':'o rifiutato'}</b>.`:'');
   const cambi=pt.slice(-18).reverse().map(x=>{const l=[...lim].reverse().find(y=>y[0]<=x[0]),g=[...gb].reverse().find(y=>y[0]<=x[0]);return `<tr><td>${ora(x[0],1)}</td><td class="num nvp">${q(x[2],3)}</td><td class="num">${q(x[1],3)}</td><td class="num gbq">${g?(g[1]==null?'sospesa':q(g[1])):'–'}</td><td class="num">${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}</td></tr>`}).join('');
