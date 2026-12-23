@@ -64,6 +64,7 @@ svg{width:100%;height:auto;display:block} .g{stroke:#1d242d} .t{fill:#7f8a98;fon
  .dx>b.h,.dx>b.a{padding-right:44px;display:inline-block} #graf{touch-action:pan-y} .ore button{padding:6px 11px;font-size:13px}
  .dx td,.dx th{padding:7px 6px}
 }
+#graf .tk{stroke:#5b6675;stroke-width:1}
 </style></head><body>
 <div class="top"><b>VALUEBET <span style="color:#5aa9f0">TERMINALE</span></b><span id="vivo" class="dot">●</span><span id="riga" class="gr"></span>
 <span class="sp bt" id="k1"></span><span class="bt" id="k2"></span><span class="bt" id="k3"></span><a id="casa" href="/">Pagina delle value →</a></div>
@@ -158,8 +159,12 @@ function pannello(r){
   let assi='';for(let i=0;i<4;i++){const y=lo+(hi-lo)*(i+.5)/4;assi+=`<line x1="46" x2="${W-12}" y1="${Y(y)}" y2="${Y(y)}" class="g"/><text x="40" y="${Y(y)+4}" class="t" text-anchor="end">${q(y)}</text>`}
   const fasce=[...(v?.fasce||[]),...(v?[[v.trovata_ms,v.finita_ms||fine]]:[])].map(f=>`<rect x="${X(Math.max(t0,f[0]))}" y="12" width="${Math.max(1,X(f[1])-X(Math.max(t0,f[0])))}" height="${H-50}" class="b"/>`).join('');
   const lims=lim.map((x,i)=>{const x1=X(Math.max(t0,x[0])),x2=X(i+1<lim.length?lim[i+1][0]:fine),h=4+14*x[1]/mL;return `<rect x="${x1}" y="${H-22-h}" width="${Math.max(1,x2-x1)}" height="${h}" class="l"/>`}).join('');
+  // asse dell'orario: tacche a passo tondo (da 10 s a 1 giorno), con i secondi o la data quando servono
+  const durata=fine-t0, PASSI=[1e4,3e4,6e4,12e4,3e5,6e5,9e5,18e5,36e5,72e5,108e5,216e5,432e5,864e5], quante=W<420?4:6, passoT=PASSI.find(x=>durata/x<=quante)||Math.ceil(durata/quante/864e5)*864e5;
+  const fuso=new Date(t0).getTimezoneOffset()*6e4, etT=t=>{const d=new Date(t),hm=d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});return passoT<6e4?d.toLocaleTimeString('it-IT'):passoT>=864e5?d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}):durata>864e5?d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+hm:hm};
+  let tacche='';for(let t=Math.ceil((t0-fuso)/passoT)*passoT+fuso;t<=fine;t+=passoT){const x=X(t);tacche+=`<line x1="${x}" x2="${x}" y1="12" y2="${H-22}" class="g"/><line x1="${x}" x2="${x}" y1="${H-22}" y2="${H-18}" class="tk"/><text x="${x}" y="${H-5}" class="t" text-anchor="${x<70?'start':x>W-40?'end':'middle'}">${etT(t)}</text>`}
   G={pt,gb,lim,X,t0,fine,W,H,v};
-  const svg=vals.length?`<svg id="graf" viewBox="0 0 ${W} ${H}">${assi}${fasce}${lims}${passo(pt.map(x=>[x[0],x[2]]),X,Y,'p',fine)}${passo(pt,X,Y,'o',fine)}${passo(gb,X,Y,'c',v?.finita_ms&&!gb.length?v.finita_ms:fine)}<line id="mir" class="mir" y1="12" y2="${H-22}" style="display:none"/><text x="46" y="${H-4}" class="t">${oraL(t0)}</text><text x="${W-12}" y="${H-4}" class="t" text-anchor="end">${ora(fine)} · ${pt.length} cambi</text></svg>`:'<div class="vuoto">Nessuna storia per questa linea (il bot tiene gli ultimi cambi da quando è partito).</div>';
+  const svg=vals.length?`<svg id="graf" viewBox="0 0 ${W} ${H}">${assi}${tacche}${fasce}${passo(pt.map(x=>[x[0],x[2]]),X,Y,'p',fine)}${passo(pt,X,Y,'o',fine)}${passo(gb,X,Y,'c',v?.finita_ms&&!gb.length?v.finita_ms:fine)}<line id="mir" class="mir" y1="12" y2="${H-22}" style="display:none"/></svg>`:'<div class="vuoto">Nessuna storia per questa linea (il bot tiene gli ultimi cambi da quando è partito).</div>';
   const tt=tent[r.si]||[], rif=tt.filter(x=>x.esito==='rifiutata').length, acc=tt.filter(x=>x.esito==='accettata').length;
   const frase=(r.senza==='fermo'?`Value trovata senza un calo di Pinnacle: il bot l'ha vista confrontando la partita, non per un movimento della quota (${pt.length} cambi nel grafico).`:r.senza?`Value su questa linea; il calo di Pinnacle è su ${E(r.caloSu||'un\'altra linea')}.`:'')+(r.senza?'':`Sceso del ${q(-r.calo*100,1)}%${max[0]?' dal massimo delle '+ora(max[0]):''} (${pt.length} cambi${r.passi>1?', a piccoli passi':', quasi in un colpo'}).`)
     +(v?` Goldbet ${v.finita_ms?'è stata value per '+Math.round((v.finita_ms-v.trovata_ms)/1000)+' s: '+E(v.motivo||''):'è value da '+Math.round((fine-v.trovata_ms)/1000)+' s'}.`:r.vicina&&r.gb?'':r.gb?` Goldbet a ${q(r.gb)}${r.val!=null?' ('+pc(r.val)+' sulla NVP)':''}.`:' Linea non confrontata con Goldbet.')
@@ -170,7 +175,7 @@ function pannello(r){
   dx.innerHTML=`<b class="h">C: ${E(p[0])}</b><br><b class="a">O: ${E(p.slice(1).join(' - '))}</b><div class="m">${E(r.selezione)} · ${E(r.lega)} · inizia ${tra(r.inizio_ms)}</div>
 <div class="card"><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><br>${frase}</div>
 ${WEB?'':`<div class="ore">Storia ${[[1,'1 ora'],[6,'6 ore'],[24,'24 ore'],[0,'Tutta']].map(([h,n])=>`<button data-ore="${h}" class="${ORE===h?'on':''}">${n}</button>`).join('')}${linea.dal?`<span class="m"> · in archivio dal ${new Date(linea.dal).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})} ${ora(linea.dal)}</span>`:''}</div>`}${svg}
-<div class="leg"><span><i style="background:#3ecf8e"></i>NVP</span><span><i style="background:#5aa9f0"></i>Quota Pinnacle</span><span><i style="background:#e8a23d"></i>Goldbet</span><span><i style="background:#8f6bd6"></i>Limite</span><span><i style="background:#3ecf8e;opacity:.4;height:9px"></i>value</span></div>
+<div class="leg"><span><i style="background:#3ecf8e"></i>NVP</span><span><i style="background:#5aa9f0"></i>Quota Pinnacle</span><span><i style="background:#e8a23d"></i>Goldbet</span><span><i style="background:#3ecf8e;opacity:.4;height:9px"></i>value</span><span class="m">${oraL(t0)} → ${ora(fine)} · ${pt.length} cambi</span></div>
 ${ev?'<div class="card">'+ev+'</div>':''}<table><thead><tr><th>Ora</th><th class="num">NVP</th><th class="num">Pinnacle</th><th class="num">Goldbet</th><th class="num">Limite</th></tr></thead><tbody>${cambi}</tbody></table>`;
 }
 async function caricaLinea(){ if(!scelta)return; const r=righe().find(x=>K(x)===scelta); if(!r)return;
