@@ -85,7 +85,7 @@ const K=r=>r.numero+'|'+JSON.stringify(r.chiave);
 function carrello(r){const c=r.carrello;if(c==null)return{};if(typeof c==='number')return{quota:c};return c}
 function righe(){
   const a=dati?.ascolto||{}, per=new Map(), vive=new Map((a.value_vive||[]).map(v=>[v.si,v])), seg=new Map((a.value_seguite||[]).map(v=>[v.si,v]));
-  for(const r of a.cali_giri||[]){const k=K(r),p=per.get(k);per.set(k,{...r,passi:(p?p.passi:0)+1,prima:p&&Date.now()-p.t_ms<6e5?Math.max(p.prima,r.prima):r.prima})}
+  for(const r of a.cali_giri||[]){const k=K(r),p=per.get(k);per.set(k,{...r,gbPassi:[...(p?p.gbPassi:[]),...(r.goldbet&&!r.vicina?[[r.t_ms,r.goldbet]]:[])],passi:(p?p.passi:0)+1,prima:p&&Date.now()-p.t_ms<6e5?Math.max(p.prima,r.prima):r.prima})}
   // 24/12/2026, il titolare: «le value senza calo non le vediamo più?»: anche le value la cui linea non ha un calo
   // (partita ferma, o calo visto su un'altra linea della partita) hanno la loro riga
   for(const v of [...vive.values(),...seg.values()]){ if(!v.chiave_gb||v.numero==null)continue; const k=v.numero+'|'+JSON.stringify(v.chiave_gb); if(per.has(k))continue;
@@ -150,7 +150,7 @@ function tipo(r){return r.senza==='fermo'?['Senza calo','fermo']:r.senza?['Calo 
 function pannello(r){
   const dx=document.getElementById('dx'); if(!r||!linea||lineaK!==scelta){return}
   const pt=linea.punti||[], v=(linea.value||[]).find(x=>x.si===r.si), cr=carrello(r), gbA=linea.gb||[], gbV=v?.serie?.gb?.length?v.serie.gb.map(p=>[p[0],p[1]]):[...(r.goldbet?[[r.t_ms,r.goldbet]]:[]),...(r.sosp?[[Date.now()-(cr.eta_s||1)*1000,null]]:cr.quota&&cr.quota!==r.goldbet?[[Math.max(Date.now()-(cr.eta_s||0)*1000,r.t_ms+1),cr.quota]]:[])], lim=linea.limiti||[];
-  const gb=r.vicina?[]:gbA.length?[...gbA,...gbV.filter(x=>x[0]>gbA[gbA.length-1][0])]:gbV, giorni=(Date.now()-(pt.length?pt[0][0]:Date.now()))>864e5, oraL=t=>giorni?new Date(t).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+ora(t):ora(t);
+  const gb=r.vicina?[]:[...(r.gbPassi||[]),...gbA,...gbV].sort((x,y)=>x[0]-y[0]).filter((x,i,a)=>!i||x[1]!==a[i-1][1]), giorni=(Date.now()-(pt.length?pt[0][0]:Date.now()))>864e5, oraL=t=>giorni?new Date(t).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+ora(t):ora(t);
   const p=String(r.partita||'').split(' - '), fine=Date.now(), t0=Math.min(pt.length?pt[0][0]:fine-6e5,gb.length?gb[0][0]:fine), W=510,H=220;
   const vals=[...pt.flatMap(x=>[x[1],x[2]]),...gb.map(x=>x[1])].filter(x=>x), lo=Math.min(...vals)*0.985, hi=Math.max(...vals)*1.015;
   const X=t=>46+(W-58)*(t-t0)/Math.max(1,fine-t0), Y=y=>12+(H-50)*(hi-y)/Math.max(1e-9,hi-lo);
