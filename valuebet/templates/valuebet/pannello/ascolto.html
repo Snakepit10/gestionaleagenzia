@@ -484,13 +484,19 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     return `<b class="${p >= 0 ? "vb-su" : "vb-giu"}" title="Goldbet ${vbQ(x.goldbet)} contro NVP di chiusura ${Number(x.nvp_chiusura).toFixed(3)}">${p >= 0 ? "+" : ""}${p.toFixed(1)}%</b>
       <div class="vb-tenue">NVP ${Number(x.nvp_chiusura).toFixed(3)}</div>`;
   };
+  // il mercato sta tra parentesi in fondo alla selezione: «Over 220.5 (Under/Over)», «Lakers -3.5 (Handicap)»
+  const vbMercato = (x) => ((String(x.selezione || "").match(/\(([^)]*)\)\s*$/) || [])[1] || "");
   const vbStoFiltri = (el) => {
     const sport = [...new Set(vbSto.righe.map((x) => x.sport).filter(Boolean))].sort();
+    // 24/12/2026, il titolare: «metti nello storico delle value i filtri di data, i filtri di mercato»
+    const mercati = [...new Set(vbSto.righe.map(vbMercato).filter(Boolean))].sort();
     const sel = (id, voci) => `<select id="${id}">${voci.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>`;
     el.innerHTML = `<div class="vb-filtri">
       <input id="vf-testo" type="search" placeholder="Cerca partita, lega, selezione">
       ${sel("vf-sport", [["", "Tutti gli sport"], ...sport.map((s) => [s, s])])}
-      ${sel("vf-periodo", [["", "Tutto il periodo"], ["oggi", "Oggi"], ["24", "Ultime 24 ore"], ["168", "Ultimi 7 giorni"]])}
+      ${sel("vf-mercato", [["", "Tutti i mercati"], ...mercati.map((m) => [m, m])])}
+      ${sel("vf-periodo", [["", "Tutto il periodo"], ["oggi", "Oggi"], ["ieri", "Ieri"], ["24", "Ultime 24 ore"], ["168", "Ultimi 7 giorni"]])}
+      <label title="giorno in cui la value è stata trovata, estremi compresi">Dal <input id="vf-dal" type="date"> al <input id="vf-al" type="date"></label>
       ${sel("vf-evento", [["", "Eventi chiusi e da giocare"], ["chiusi", "Solo eventi chiusi"], ["aperti", "Solo da giocare"]])}
       ${sel("vf-clv", [["", "CLV: tutti"], ["pos", "CLV positivo"], ["neg", "CLV negativo"], ["senza", "Chiusi senza CLV"]])}
       ${sel("vf-chiusa", [["", "Chiusa da: tutti"], ["gb", "Goldbet ha abbassato"], ["pin", "Pinnacle (NVP) si è mossa"], ["gb_chiusa", "Goldbet ha chiuso la selezione"], ["iniziata", "Partita iniziata"], ["altro", "Non chiaro"], ["viva", "Ancora giocabile"]])}
@@ -678,7 +684,11 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
         + "«Senza doppioni» non serve: le puntate giocano una selezione una volta sola."; }
     const v = (id) => (el.querySelector("#" + id) || {}).value || "";
     const testo = v("vf-testo").trim().toLowerCase(), adesso = Date.now(), per = v("vf-periodo"), vmin = parseFloat(v("vf-value"));
-    const da = per === "oggi" ? new Date().setHours(0, 0, 0, 0) : per ? adesso - Number(per) * 3600000 : 0;
+    const mezzanotte = new Date().setHours(0, 0, 0, 0);
+    const da = per === "oggi" ? mezzanotte : per === "ieri" ? mezzanotte - 86400000 : per ? adesso - Number(per) * 3600000 : 0;
+    const giorno = (testo, fine) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(testo); if (!m) return null;
+      return new Date(+m[1], +m[2] - 1, +m[3] + (fine ? 1 : 0)).getTime(); };   // ora locale; «al» comprende tutto quel giorno
+    const dal = giorno(v("vf-dal"), false), al = per === "ieri" ? mezzanotte : giorno(v("vf-al"), true);
     const dmin = parseFloat(v("vf-dmin")), dmax = parseFloat(v("vf-dmax"));
     const durS = (x) => x.durata_s ?? Math.round((x.finita_ms - x.trovata_ms) / 1000);
     // 19/12/2026, il titolare: «fammi filtrare lo storico delle value per fascia di quota e quanto manca all'inizio».
@@ -699,6 +709,8 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       && (!v("vf-esito") || (v("vf-esito") === "si" ? !!x.esito : v("vf-esito") === "no" ? !x.esito : x.esito === v("vf-esito"))) &&
       (!testo || `${x.partita} ${x.lega} ${x.selezione}`.toLowerCase().includes(testo))
       && (!v("vf-sport") || x.sport === v("vf-sport")) && (x.trovata_ms || 0) >= da
+      && (dal == null || (x.trovata_ms || 0) >= dal) && (al == null || (x.trovata_ms || 0) < al)
+      && (!v("vf-mercato") || vbMercato(x) === v("vf-mercato"))
       && (!v("vf-evento") || (v("vf-evento") === "chiusi") === !!x.chiusa)
       && (!v("vf-clv") || (v("vf-clv") === "pos" ? x.clv != null && x.clv >= 0 : v("vf-clv") === "neg" ? x.clv != null && x.clv < 0 : x.chiusa && x.clv == null))
       && (!v("vf-chiusa") || vbChiusaDa(x) === v("vf-chiusa"))
