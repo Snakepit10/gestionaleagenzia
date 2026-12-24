@@ -27,7 +27,8 @@ td{padding:8px 9px;border-bottom:1px solid #171c23;vertical-align:top}
 .card{border:1px solid #222a35;border-radius:8px;padding:10px 12px;margin:10px 0;background:#10151b;color:#aeb8c4;line-height:1.5}
 svg{width:100%;height:auto;display:block} .g{stroke:#1d242d} .t{fill:#7f8a98;font-size:10px}
 .p{stroke:#3ecf8e;fill:none;stroke-width:1.6} .o{stroke:#5aa9f0;fill:none;stroke-width:1.6} .c{stroke:#e8a23d;fill:none;stroke-width:2}
-.b{fill:#3ecf8e;opacity:.12} .l{fill:#8f6bd6;opacity:.5} .mir{stroke:#cfd6df;stroke-dasharray:3 3;opacity:.7} .tr{stroke:#cfd6df;stroke-width:1.4;stroke-dasharray:6 4;opacity:.75}
+.b{fill:#3ecf8e;opacity:.12} .l{fill:#8f6bd6;opacity:.5} tr.val td{background:rgba(62,207,142,.11)!important} tr.val td:first-child{box-shadow:inset 3px 0 #3ecf8e} tr.vi td{background:rgba(62,207,142,.2)!important;color:#5ee0a0;font-weight:600;white-space:normal} tr.vf td{background:rgba(255,107,94,.13)!important;color:#ff8f84;font-weight:600;white-space:normal}
+.mir{stroke:#cfd6df;stroke-dasharray:3 3;opacity:.7} .tr{stroke:#cfd6df;stroke-width:1.4;stroke-dasharray:6 4;opacity:.75}
 .leg{display:flex;gap:14px;color:#aeb8c4;font-size:12px;margin:4px 0 10px;flex-wrap:wrap} .leg i{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:middle}
 #nuv{position:fixed;display:none;background:#1a212b;border:1px solid #344152;border-radius:7px;padding:7px 10px;font-size:12px;line-height:1.5;pointer-events:none;z-index:12;box-shadow:0 4px 14px #0008}
 .piu{color:#5aa9f0;font-size:12px;margin-top:4px} tr.figlia td{background:#0e1218;padding-top:5px;padding-bottom:5px} .vuoto{color:#7f8a98;padding:30px 14px}
@@ -184,7 +185,14 @@ function pannello(r){
     +(v?` Goldbet ${v.finita_ms?'è stata value per '+(r.chiusaP&&r.durata_s!=null?r.durata_s:Math.round((v.finita_ms-v.trovata_ms)/1000))+' s'+(r.volte>1?' in '+r.volte+' volte':'')+': '+E(v.motivo||'')+(r.chiusaP?`. Chiusura di Pinnacle ${q(r.nvp_chiusura,3)}, CLV ${pc(r.clv)}${r.esito?', '+E(r.esito):''}`:''):'è value da '+Math.round((fine-v.trovata_ms)/1000)+' s'}.`:r.vicina&&r.gb?'':r.gb?` Goldbet a ${q(r.gb)}${r.val!=null?' ('+pc(r.val)+' sulla NVP)':''}.`:' Linea non confrontata con Goldbet.')
     +(r.vicina&&r.gb?` Goldbet non quota questa linea: il confronto è con la più vicina, <b>${E(r.vicina)}</b>, a ${q(r.gb)} contro la NVP di quella linea ${q(r.nvpOra,3)} (${pc(r.val)}). Il grafico qui sotto è la linea di Pinnacle del calo, non quella di Goldbet.`:'')
     +(acc?` <b style="color:#5ee0a0">${acc} giocata accettata</b>.`:'')+(rif?` <b style="color:#ff8f84">${rif} tentativ${rif>1?'i rifiutati':'o rifiutato'}</b>.`:'');
-  const cambi=pt.slice(-18).reverse().map(x=>{const l=[...lim].reverse().find(y=>y[0]<=x[0]),g=[...gb].reverse().find(y=>y[0]<=x[0]);return `<tr><td>${ora(x[0],1)}</td><td class="num nvp">${q(x[2],3)}</td><td class="num">${q(x[1],3)}</td><td class="num gbq">${g?(g[1]==null?'sospesa':q(g[1])):'–'}</td><td class="num">${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}</td></tr>`}).join('');
+  // 24/12/2026, il titolare: «nella tabella evidenzia quando è presente la value, quando inizia e quando finisce»:
+  // righe verdi dentro le fasce di value del grafico, più una riga di inizio e una di fine per ogni fascia
+  const bande=[...(v?.fasce||[]).map(b=>[b[0],b[1],false]),...(v?[[v.trovata_ms,v.finita_ms||fine,!v.finita_ms]]:[])], inV=t=>bande.some(b=>t>=b[0]&&t<b[1]), al=(a,t)=>[...a].reverse().find(y=>y[0]<=t);
+  const voci=[...pt.map((x,i)=>({t:x[0],x,ok:i>=pt.length-18||inV(x[0])})).filter(o=>o.ok),...bande.flatMap(b=>[{t:b[0],ini:b},...(b[2]?[]:[{t:b[1],fin:b}])])].sort((a,b)=>b.t-a.t||(a.fin?1:-1)).slice(0,80);
+  const cambi=voci.map(o=>{if(o.ini||o.fin){const b=o.ini||o.fin,n=al(pt,o.t),g=al(gb,o.t),vl=n&&g&&g[1]&&n[2]?g[1]/n[2]-1:null;
+      return o.ini?`<tr class="vi"><td>${ora(o.t,1)}</td><td colspan="4">▶ Inizio value${b[2]?' (ancora viva)':''} · NVP ${n?q(n[2],3):'–'} · Goldbet ${g&&g[1]?q(g[1]):'–'}${vl!=null?' · '+pc(vl):''}</td></tr>`
+        :`<tr class="vf"><td>${ora(o.t,1)}</td><td colspan="4">■ Fine value · durata ${Math.round((b[1]-b[0])/1000)} s${g&&g[1]==null?' · Goldbet sospesa':n&&g&&g[1]?' · NVP '+q(n[2],3)+' · Goldbet '+q(g[1]):''}</td></tr>`}
+    const x=o.x,l=[...lim].reverse().find(y=>y[0]<=x[0]),g=[...gb].reverse().find(y=>y[0]<=x[0]);return `<tr class="${inV(x[0])?'val':''}"><td>${ora(x[0],1)}</td><td class="num nvp">${q(x[2],3)}</td><td class="num">${q(x[1],3)}</td><td class="num gbq">${g?(g[1]==null?'sospesa':q(g[1])):'–'}</td><td class="num">${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}</td></tr>`}).join('');
   const ev=(v?.eventi||[]).slice(-8).reverse().map(e=>`<div class="m">${ora(e.t_ms,1)} · ${E(e.cosa)}</div>`).join('');
   dx.innerHTML=`<b class="h">C: ${E(p[0])}</b><br><b class="a">O: ${E(p.slice(1).join(' - '))}</b><div class="m">${E(r.selezione)} · ${E(r.lega)} · ${r.chiusaP?'iniziata il '+new Date(r.inizio_ms).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'inizia '+tra(r.inizio_ms)}</div>
 <div class="card"><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><br>${frase}</div>
