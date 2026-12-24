@@ -50,12 +50,12 @@ svg{width:100%;height:auto;display:block} .g{stroke:#1d242d} .t{fill:#7f8a98;fon
  .sx tbody td{display:block;padding:0;border:0;text-align:left!important;white-space:normal;min-width:0}
  .sx tbody td:nth-child(1){grid-column:1/4} .sx tbody td:nth-child(2){grid-column:4;text-align:right!important;font-size:12px}
  .sx tbody td:nth-child(4){grid-column:1/4;grid-row:2;font-size:15px;font-weight:600} .sx tbody td:nth-child(4) .m{display:inline;margin-left:6px;font-weight:400}
- .sx tbody td:nth-child(9){grid-column:4;grid-row:2;text-align:right!important} .sx .var{min-width:66px;font-size:15px;padding:3px 8px}
+ .sx tbody td:nth-child(10){grid-column:4;grid-row:2;text-align:right!important} .sx .var{min-width:66px;font-size:15px;padding:3px 8px}
  .sx tbody td:nth-child(5){grid-column:1/3;grid-row:3} .sx tbody td:nth-child(7){grid-column:3/5;grid-row:3;text-align:right!important}
- .sx tbody td:nth-child(6){grid-column:1;grid-row:4} .sx tbody td:nth-child(8){grid-column:2;grid-row:4} .sx tbody td:nth-child(10){grid-column:3/5;grid-row:4;text-align:right!important}
+ .sx tbody td:nth-child(6){grid-column:1;grid-row:4} .sx tbody td:nth-child(8){grid-column:2;grid-row:4} .sx tbody td:nth-child(9){grid-column:3;grid-row:4} .sx tbody td:nth-child(11){grid-column:4;grid-row:4;text-align:right!important}
  .sx tbody td:nth-child(3){grid-column:1/3;grid-row:5;margin-top:3px} .sx tbody td:nth-child(3) .m{display:inline;margin-left:6px}
- .sx tbody td:nth-child(11){grid-column:3/5;grid-row:5;text-align:right!important;margin-top:3px}
- .sx tbody td:nth-child(5)::before{content:"Pinnacle "} .sx tbody td:nth-child(6)::before{content:"NVP "} .sx tbody td:nth-child(8)::before{content:"Goldbet "} .sx tbody td:nth-child(10)::before{content:"Limite "}
+ .sx tbody td:nth-child(12){grid-column:3/5;grid-row:5;text-align:right!important;margin-top:3px}
+ .sx tbody td:nth-child(5)::before{content:"Pinnacle "} .sx tbody td:nth-child(6)::before{content:"NVP "} .sx tbody td:nth-child(8)::before{content:"Trend "} .sx tbody td:nth-child(9)::before{content:"Goldbet "} .sx tbody td:nth-child(11)::before{content:"Limite "}
  .sx tbody td::before{color:#7f8a98;font-weight:400;font-size:12px}
  .sx tbody tr.figlia{padding-left:22px;background:#0e1218} tr.figlia td{background:none!important} .sx tbody tr.figlia td:nth-child(1){font-size:11px}
  .sx tbody tr:hover td{background:none} tr.sel td{background:none!important}
@@ -70,7 +70,7 @@ svg{width:100%;height:auto;display:block} .g{stroke:#1d242d} .t{fill:#7f8a98;fon
 <div class="top"><b>VALUEBET <span style="color:#5aa9f0">TERMINALE</span></b><span id="vivo" class="dot">●</span><span id="riga" class="gr"></span>
 <span class="sp bt" id="k1"></span><span class="bt" id="k2"></span><span class="bt" id="k3"></span><a id="casa" href="/">Pagina delle value →</a></div>
 <div class="filtri" id="filtri"></div>
-<div class="wrap"><div class="sx"><table><thead><tr><th>Partita</th><th>Inizio</th><th>Avviso</th><th>Selezione</th><th class="num">Pinnacle</th><th class="num">NVP</th><th class="num">Calo</th><th class="num">Goldbet</th><th class="num">Value</th><th class="num">Limite</th><th>Stato</th></tr></thead><tbody id="righe"></tbody></table><div id="vuoto" class="vuoto"></div></div>
+<div class="wrap"><div class="sx"><table><thead><tr><th>Partita</th><th>Inizio</th><th>Avviso</th><th>Selezione</th><th class="num">Pinnacle</th><th class="num">NVP</th><th class="num">Calo</th><th class="num" title="Movimento della NVP dall'inizio della storia (fino a 6 ore)">Trend</th><th class="num">Goldbet</th><th class="num">Value</th><th class="num">Limite</th><th>Stato</th></tr></thead><tbody id="righe"></tbody></table><div id="vuoto" class="vuoto"></div></div>
 <div class="dx" id="dx"><div class="vuoto">Clicca una riga per vedere il grafico e i cambi della linea.</div></div></div>
 <button id="chiudi" aria-label="Chiudi">✕</button><div id="nuv"></div>
 <script>
@@ -123,6 +123,9 @@ function filtri(){
    +`<input class="bt" id="f-testo" placeholder="⌕ squadra o campionato" value="${E(F.testo)}" style="width:190px;cursor:text">`
    +(Object.values(F).some(x=>x)?b('azzera','✕ Togli filtri',false):'');
 }
+// 24/12/2026, il titolare: «aggiungi anche il valore del trend nelle varie partite dell'elenco»: NVP di adesso (per le
+// chiuse, al via) contro la prima della storia della linea, come la colonna Trend della tabella dei cambi
+function trendDi(r){const p=((MODO==='chiuse'?chiuse.linee:linee).get(K(r))||{}).punti||[]; const a=p.find(x=>x[2]), z=[...p].reverse().find(x=>x[2]); return a&&z&&p.length>1?z[2]/a[2]-1:null}
 function disegna(){
   if(!dati)return; const a=dati.ascolto||{}, tutte=righe();
   const tx=F.testo.trim().toLowerCase(), merc=k=>String(k[1]||'').toLowerCase();
@@ -141,7 +144,7 @@ function disegna(){
 <td class="gr">${tra(r.inizio_ms)}</td>`+celle(r)+'</tr>'}).join('');
   function celle(r){return `<td><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><div class="m">${r.chiusaP?ora(r.t_ms)+' · durata '+(r.durata_s??'–')+' s':fa(r.t_ms)}${r.passi>1?' · '+r.passi+' passi':''}</div></td>
 <td><span class="s">${E(String(r.selezione).replace(/ \([^)]*\)$/,''))}</span><div class="m">${E((String(r.selezione).match(/\(([^)]*)\)$/)||[])[1]||'')}${r.chiave[0]&&r.chiave[0]!=='match'&&r.chiave[0]!==0?' · 1° tempo':''}</div>${r.vicina?`<div class="m gbq">Goldbet e NVP: ${E(String(r.vicina).replace(/ \([^)]*\)$/,''))}</div>`:''}</td>
-<td class="num">${r.senza?'ferma':q(r.prima,3)+' → '+q(r.dopo,3)}</td><td class="num nvp">${q(r.nvpOra,3)}</td><td class="num calo">${r.senza?'<span class="gr">–</span>':pc(r.calo)+' ↘'}</td>
+<td class="num">${r.senza?'ferma':q(r.prima,3)+' → '+q(r.dopo,3)}</td><td class="num nvp">${q(r.nvpOra,3)}</td><td class="num calo">${r.senza?'<span class="gr">–</span>':pc(r.calo)+' ↘'}</td><td class="num" style="color:${(t=>t==null||Math.abs(t)<.0005?'#7f8a98':t<0?'#3ecf8e':'#ff6b5e')(trendDi(r))}">${(t=>t==null?'–':(t<0?'▼ ':t>0?'▲ ':'')+pc(Math.abs(t)).replace('+',''))(trendDi(r))}</td>
 <td class="num gbq">${r.sosp?'sospesa':q(r.gb)}</td><td class="num"><span class="var ${r.val>0?'su':r.val<0?'giu':''}">${pc(r.val)}</span></td><td class="num">${r.limite!=null?Math.round(r.limite).toLocaleString('it-IT'):'–'}</td><td><span class="pill ${r.st[1]}">${E(r.st[0])}</span>${r.chiusaP?`<div class="m">${r.esito?E(r.esito)+' · ':''}CLV ${pc(r.clv)}${r.volte>1?' · value '+r.volte+' volte':''}</div>`:''}</td>`}
   document.getElementById('vuoto').textContent=el.length?'':(MODO==='chiuse'?(tutte.length?'Nessuna partita chiusa con questi filtri.':'Nessuna value su partite iniziate nelle ultime 48 ore (o dati non ancora arrivati).'):tutte.length?'Nessun calo con questi filtri.':'Nessun calo visto da quando il bot è partito. I cali compaiono qui appena Pinnacle muove una quota.');
   const pin=a.pinnapi||{}; document.getElementById('riga').textContent=(WEB?`dati di ${Math.max(0,Math.round((Date.now()-eta)/1000))} s fa · `:'')+`pinnapi ${pin.stato||'–'} · ${pin.partite??'–'} partite · ${new Set(tutte.map(r=>r.numero)).size} ${MODO==='chiuse'?'partite chiuse nelle ultime 48 ore':'partite con un calo'}, ${tutte.length} linee`;
@@ -240,8 +243,8 @@ document.addEventListener('input',e=>{if(e.target.id==='f-testo'){F.testo=e.targ
 let eta=0;
 async function giroChiuse(){ if(MODO!=='chiuse')return; try{const d=await (await fetch(WEB?'/valuebet/dati/ascolto_chiuse/':'/api/chiuse',OPZ)).json(); chiuse={value:d.value||[],linee:new Map((d.linee||[]).map(x=>[K(x),x]))}; disegna()}catch(e){} }
 setInterval(giroChiuse,300000);
-async function giroLinee(){ try{const d=await (await fetch('/valuebet/dati/ascolto_linee/',OPZ)).json(); linee=new Map(d.map(x=>[K(x),x])); caricaLinea()}catch(e){} }
-if(WEB){document.getElementById('casa').href='/valuebet/ascolto/'; giroLinee(); setInterval(giroLinee,30000)}
+async function giroLinee(){ try{const d=await (await fetch(WEB?'/valuebet/dati/ascolto_linee/':'/api/linee',OPZ)).json(); linee=new Map(d.map(x=>[K(x),x])); if(WEB)caricaLinea(); else disegna()}catch(e){} }
+if(WEB)document.getElementById('casa').href='/valuebet/ascolto/'; giroLinee(); setInterval(giroLinee,30000);
 giro(); giroTent(); setInterval(giro,WEB?10000:2000); setInterval(giroTent,20000); setInterval(caricaLinea,5000);
 </script></body></html>
 {% endverbatim %}
