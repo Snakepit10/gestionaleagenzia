@@ -27,7 +27,7 @@ td{padding:8px 9px;border-bottom:1px solid #171c23;vertical-align:top}
 .card{border:1px solid #222a35;border-radius:8px;padding:10px 12px;margin:10px 0;background:#10151b;color:#aeb8c4;line-height:1.5}
 svg{width:100%;height:auto;display:block} .g{stroke:#1d242d} .t{fill:#7f8a98;font-size:10px}
 .p{stroke:#3ecf8e;fill:none;stroke-width:1.6} .o{stroke:#5aa9f0;fill:none;stroke-width:1.6} .c{stroke:#e8a23d;fill:none;stroke-width:2}
-.b{fill:#3ecf8e;opacity:.12} .l{fill:#8f6bd6;opacity:.5} tr.val td{background:rgba(62,207,142,.13)!important}
+.b{fill:#3ecf8e;opacity:.12} .l{fill:#8f6bd6;opacity:.5} tr.val td{background:rgba(62,207,142,.13)!important} tr.salto td{text-align:center!important;color:#7f8a98;font-size:11px;padding:3px!important;background:#0e1218!important}
 .mir{stroke:#cfd6df;stroke-dasharray:3 3;opacity:.7} .tr{stroke:#cfd6df;stroke-width:1.4;stroke-dasharray:6 4;opacity:.75}
 .leg{display:flex;gap:14px;color:#aeb8c4;font-size:12px;margin:4px 0 10px;flex-wrap:wrap} .leg i{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:middle}
 #nuv{position:fixed;display:none;background:#1a212b;border:1px solid #344152;border-radius:7px;padding:7px 10px;font-size:12px;line-height:1.5;pointer-events:none;z-index:12;box-shadow:0 4px 14px #0008}
@@ -194,8 +194,12 @@ function pannello(r){
   const tempi=[...new Set([...pt.map(x=>x[0]),...gb.map(x=>x[0]).filter(t=>pt.length&&t>pt[0][0])])].sort((a,b)=>a-b), iPt=new Map(pt.map((x,i)=>[x[0],i]));
   const voci=tempi.map((t,i)=>{const z=i+1<tempi.length?tempi[i+1]:fine,k=iPt.get(t),x=k!=null?pt[k]:al(pt,t),g=al(gb,t),pr=k?pt[k-1]:null;
     const vl=g&&g[1]&&x&&x[2]?g[1]/x[2]-1:null,tn=tts.filter(q=>{const tt=q.inizio_ms||q.t_ms;return tt>=t&&tt<z||(!i&&tt<t)});
-    return {t,x,g,vl,tn,var_:pr&&pr[2]&&x[2]?x[2]/pr[2]-1:null,gbCambia:k==null,ok:i>=tempi.length-18||vl>0||tn.length}}).filter(o=>o.ok).reverse().slice(0,90);
-  const cambi=voci.map(o=>{const l=al(lim,o.t),c=o.var_;return `<tr class="${o.vl>0?'val':''}"><td>${ora(o.t,1)}</td><td class="num nvp">${q(o.x[2],3)}</td><td class="num" style="color:${c==null||!c?'#7f8a98':c<0?'#3ecf8e':'#ff6b5e'}">${c==null?'':c<0?'▼ '+q(-c*100,1)+'%':c>0?'▲ '+q(c*100,1)+'%':'='}</td><td class="num gbq"${o.gbCambia?' style="font-weight:700"':''}>${o.g?(o.g[1]==null?'sospesa':q(o.g[1])):'–'}</td><td class="num">${o.vl!=null?pc(o.vl):'–'}</td><td class="num">${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}</td><td class="num">${o.tn.map(k=>`<span title="${E((k.esito||'')+' '+ora(k.t_ms,1))}" style="color:${colT(k)}">●</span>`).join('')}</td></tr>`}).join('');
+    return {t,x,g,vl,tn,var_:pr&&pr[2]&&x[2]?x[2]/pr[2]-1:null,gbCambia:k==null,i,ok:i>=tempi.length-18||vl>0||tn.length}});
+  // la riga che chiude una value (la prima senza value dopo una verde) si mostra sempre, e dove si saltano righe
+  // senza value lo si scrive: altrimenti una value di 3 secondi sembra durare fino alla riga mostrata dopo
+  voci.forEach((o,i)=>{if(i&&voci[i-1].vl>0)o.ok=true});
+  const mostrate=voci.filter(o=>o.ok).reverse().slice(0,90);
+  const cambi=mostrate.map((o,n)=>{const l=al(lim,o.t),c=o.var_,salto=n+1<mostrate.length?o.i-mostrate[n+1].i-1:0;return `<tr class="${o.vl>0?'val':''}"><td>${ora(o.t,1)}</td><td class="num nvp">${q(o.x[2],3)}</td><td class="num" style="color:${c==null||!c?'#7f8a98':c<0?'#3ecf8e':'#ff6b5e'}">${c==null?'':c<0?'▼ '+q(-c*100,1)+'%':c>0?'▲ '+q(c*100,1)+'%':'='}</td><td class="num gbq"${o.gbCambia?' style="font-weight:700"':''}>${o.g?(o.g[1]==null?'sospesa':q(o.g[1])):'–'}</td><td class="num">${o.vl!=null?pc(o.vl):'–'}</td><td class="num">${l?Math.round(l[1]).toLocaleString('it-IT'):'–'}</td><td class="num">${o.tn.map(k=>`<span title="${E((k.esito||'')+' '+ora(k.t_ms,1))}" style="color:${colT(k)}">●</span>`).join('')}</td></tr>${salto>0?`<tr class="salto"><td colspan="7">⋯ ${salto} ${salto>1?'cambi':'cambio'} senza value non mostrat${salto>1?'i':'o'}</td></tr>`:''}`}).join('');
   const ev=(v?.eventi||[]).slice(-8).reverse().map(e=>`<div class="m">${ora(e.t_ms,1)} · ${E(e.cosa)}</div>`).join('');
   dx.innerHTML=`<b class="h">C: ${E(p[0])}</b><br><b class="a">O: ${E(p.slice(1).join(' - '))}</b><div class="m">${E(r.selezione)} · ${E(r.lega)} · ${r.chiusaP?'iniziata il '+new Date(r.inizio_ms).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'inizia '+tra(r.inizio_ms)}</div>
 <div class="card"><span class="tag ${tipo(r)[1]}">${tipo(r)[0]}</span><br>${frase}</div>
