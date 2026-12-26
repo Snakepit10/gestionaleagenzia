@@ -264,7 +264,7 @@ class Mappatura(models.Model):
     esempi = models.JSONField(default=list, blank=True)     # partite trovate: dove, torneo, partita, inizio_ms
     tornei_gb = models.JSONField(default=list, blank=True)  # tornei Goldbet della competizione di una squadra («Nazione · Torneo»)
     dettagli = models.JSONField(default=dict, blank=True)   # 26/12/2026: ciò che i due siti dicono, prove usate, motivo se manca
-    nota = models.CharField(max_length=300, blank=True)
+    nota = models.TextField(blank=True)                    # 26/12/2026: intera (prima tagliata a 300 caratteri)
     scelta = models.CharField(max_length=200, blank=True)   # nome Goldbet scelto dal titolare
     scelta_paese = models.CharField(max_length=80, blank=True)
     come = models.CharField(max_length=12, blank=True)      # confermata, manuale (con scelta)

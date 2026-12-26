@@ -288,11 +288,11 @@ def ricevi(voci: list) -> dict:
             # 26/12/2026: una squadra aperta ricalcolata da casa senza una proposta nuova. Si aggiornano solo nota e
             # informazioni di una voce che c'è già: la proposta di prima, le scelte e i rifiuti restano come sono.
             n['solo_informazioni'] += Mappatura.objects.filter(tipo=x['tipo'], sport=sport, pinnacle=pinnacle).update(
-                nota=_testo(x.get('nota'), 300), dettagli=_dettagli(x.get('dettagli')), visto_ms=t)
+                nota=_testo(x.get('nota'), 1500), dettagli=_dettagli(x.get('dettagli')), visto_ms=t)
             continue
         fiducia = x.get('fiducia')
         valori = {'paese': _testo(x.get('paese'), 80), 'proposta': _testo(x.get('proposta'), 200),
-                  'origine': _testo(x.get('origine'), 20), 'nota': _testo(x.get('nota'), 300), 'visto_ms': t,
+                  'origine': _testo(x.get('origine'), 20), 'nota': _testo(x.get('nota'), 1500), 'visto_ms': t,
                   'fiducia': float(fiducia) if isinstance(fiducia, (int, float)) and not isinstance(fiducia, bool) else None,
                   'candidati': [_testo(c, 200) for c in (x.get('candidati') or [])[:30] if _testo(c, 200)],
                   'esempi': _esempi(x.get('esempi')), 'dettagli': _dettagli(x.get('dettagli')),
