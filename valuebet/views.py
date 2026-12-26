@@ -152,6 +152,8 @@ def mappatura_casa(request):
         n = mappa.ricevi(dati['voci'])
         if dati.get('catalogo'):
             mappa.ricevi_elenco(dati['catalogo'])
+        if dati.get('programma'):
+            mappa.ricevi_programma(dati['programma'])
     except OverflowError:
         return JsonResponse({'errore': 'troppo grande'}, status=413)
     except (zlib.error, ValueError, KeyError, TypeError) as e:

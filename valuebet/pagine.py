@@ -656,6 +656,7 @@ def mappatura(request):
     per_pagina = 100
     ctx = _base(request, 'mappatura', g, p, periodi=False) | dati | {
         'tipo': tipo, 'sport_scelto': sport, 'filtro': filtro, 'cerca': request.GET.get('q', ''),
+        'aggiornamenti': mappa.aggiornamenti(),
         'righe': dati['righe'][(pagina - 1) * per_pagina:pagina * per_pagina],
         'pagina': pagina, 'pagine': max(1, -(-dati['totale'] // per_pagina)),
         'filtri': [(k, n, _link(request, f=k, pag=None), filtro == k, dati['conti_stato'].get(k, 0)) for k, n in

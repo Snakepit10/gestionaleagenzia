@@ -660,6 +660,36 @@ class Mappatura(TestCase):
         self.assertContains(mercati, 'data-v="T/T Handicap 1 Tempo · 71"')
         self.assertContains(mercati, 'Half 1')
 
+    def test_squadre_aperte_ricalcolate_ore_e_versione(self):
+        """26/12/2026: casa riceve le squadre aperte, le ricalcola senza toccare proposta, scelte e rifiuti; la pagina
+        mostra l'ora dell'ultimo arrivo e la versione del programma sul PC."""
+        from .models import Mappatura as M
+        def manda(corpo):
+            return self.client.post('/valuebet/api/mappatura/', json.dumps(corpo), content_type='application/json',
+                                    HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        manda({'voci': [{'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Audace Cerignola', 'proposta': 'Cerignola', 'origine': 'suggerita'},
+                        {'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Hibernians', 'proposta': 'Hibernians FC', 'origine': 'suggerita'}]})
+        a, b = M.objects.get(pinnacle='Audace Cerignola'), M.objects.get(pinnacle='Hibernians')
+        self.client.post('/valuebet/mappatura/', {'id': a.pk, 'azione': 'manuale', 'goldbet': 'Cerignola Calcio'})
+        self.client.post('/valuebet/mappatura/', {'id': b.pk, 'azione': 'rifiuta'})
+        casa = self.client.get('/valuebet/api/mappatura/', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}').json()
+        self.assertEqual(casa['aperte'], [['Football', 'Hibernians']])
+        r = manda({'voci': [{'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Hibernians', 'solo_dettagli': True,
+                             'nota': 'campionato non ancora associato', 'dettagli': {'motivo': 'campionato non ancora associato'}},
+                            {'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Mai Vista', 'solo_dettagli': True, 'nota': 'x'}],
+                   'programma': {'codice_ms': 1798290000000, 'codice_file': 'bot.py', 'avviato_ms': 1798280000000,
+                                 'mandato_ms': 1798291000000, 'anagrafica_gb_ms': 1798290500000, 'anagrafica_pin_ms': None}}).json()
+        self.assertEqual((r['solo_informazioni'], r['nuove']), (1, 0))
+        b.refresh_from_db()
+        a.refresh_from_db()
+        self.assertEqual((b.proposta, b.rifiutate, b.dettagli), ('Hibernians FC', ['Hibernians FC'], {'motivo': 'campionato non ancora associato'}))
+        self.assertEqual((a.scelta, a.come), ('Cerignola Calcio', 'manuale'))
+        self.assertFalse(M.objects.filter(pinnacle='Mai Vista').exists())
+        pagina = self.client.get('/valuebet/mappatura/?t=squadre&f=tutte')
+        self.assertContains(pagina, 'Ultimo arrivo dal PC di casa')
+        self.assertContains(pagina, '(bot.py)')
+        self.assertContains(pagina, 'va riavviato')
+
     def test_voce_del_mercato_con_unita_prende_il_posto_della_vecchia(self):
         from .models import Mappatura as M
         self.manda([{'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': 'Handicap', 'proposta': 'T/T Handicap Games · 73', 'origine': 'suggerita'},
@@ -740,7 +770,7 @@ class Mappatura(TestCase):
                  'origine': 'nessuna', 'candidati': ['Premiership', 'Championship']},
                 {'tipo': 'squadra', 'sport': 'Football', 'pinnacle': 'Inter', 'proposta': 'Inter Milano', 'origine': 'imparata'},
                 {'tipo': 'boh', 'sport': 'Football', 'pinnacle': 'x'}]
-        self.assertEqual(self.manda(voci).json(), {'ok': True, 'nuove': 4, 'aggiornate': 0})
+        self.assertEqual(self.manda(voci).json(), {'ok': True, 'nuove': 4, 'aggiornate': 0, 'solo_informazioni': 0})
         self.assertEqual(self.casa()['leghe'], [])                     # niente di scelto: casa non riceve niente
         pagina = self.client.get('/valuebet/mappatura/')
         self.assertContains(pagina, 'Primavera 3 U19')

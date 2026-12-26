@@ -90,7 +90,7 @@ def _dettagli(d) -> dict:
     return fuori
 
 
-CAMPI_MERCATO_GB = ('scheda', 'nome', 'periodo', 'unita', 'tipo', 'regole')
+CAMPI_MERCATO_GB = ('scheda', 'nome', 'periodo', 'unita', 'tipo', 'regole', 'quota')
 CAMPI_MERCATO_PIN = ('periodo_nome', 'descrizione', 'tipo', 'unita')
 
 
@@ -160,9 +160,44 @@ def ricevi_elenco(c) -> bool:
     for k in ('mercati_gb', 'mercati_pin', 'tornei_numeri'):      # un giro senza questi elenchi non cancella quelli di prima
         if k not in in_piu and (e.dati or {}).get(k):
             in_piu[k] = e.dati[k]
+    if (e.dati or {}).get('programma'):
+        in_piu['programma'] = e.dati['programma']
     e.dati, e.aggiornato_ms = {'tornei': tornei, 'partite': partite} | in_piu, adesso_ms()
     e.save()
     return True
+
+
+def ricevi_programma(p) -> bool:
+    """Che cosa gira sul PC di casa (26/12/2026): ora del codice, dell'avvio e dei file di anagrafica."""
+    if not isinstance(p, dict):
+        return False
+    def numero(v):
+        return v if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 10 ** 14 else None
+    pulito = {k: numero(p.get(k)) for k in ('codice_ms', 'avviato_ms', 'mandato_ms', 'anagrafica_gb_ms', 'anagrafica_pin_ms')}
+    pulito['codice_file'] = _testo(p.get('codice_file'), 60)
+    e, _ = MappaturaElenco.objects.get_or_create(pk=1)
+    e.dati = (e.dati or {}) | {'programma': pulito | {'ricevuto_ms': adesso_ms()}}
+    e.save()
+    return True
+
+
+def aggiornamenti() -> dict:
+    """Per la testa della pagina: l'ultimo arrivo dal PC di campionati, squadre e mercati, e il programma sul PC."""
+    from django.db.models import Max
+    tipi = []
+    for tipo, nome in (('lega', 'campionati'), ('squadra', 'squadre'), ('mercato', 'mercati')):
+        ultimo = Mappatura.objects.filter(tipo=tipo).aggregate(u=Max('visto_ms'))['u']
+        tipi.append({'nome': nome, 'quando': _quando(ultimo), 'totale': Mappatura.objects.filter(tipo=tipo).count(),
+                     'voci': Mappatura.objects.filter(tipo=tipo, visto_ms=ultimo).count() if ultimo else 0})
+    e = MappaturaElenco.objects.filter(pk=1).first()
+    p = ((e.dati or {}).get('programma') or {}) if e else {}
+    programma = None
+    if p:
+        programma = {'codice': _quando(p.get('codice_ms')), 'file': p.get('codice_file') or '', 'avviato': _quando(p.get('avviato_ms')),
+                     'ricevuto': _quando(p.get('ricevuto_ms')), 'anagrafica_gb': _quando(p.get('anagrafica_gb_ms')),
+                     'anagrafica_pin': _quando(p.get('anagrafica_pin_ms')),
+                     'vecchio': bool(p.get('codice_ms') and p.get('avviato_ms') and p['codice_ms'] > p['avviato_ms'])}
+    return {'tipi': tipi, 'elenco': _quando(e.aggiornato_ms) if e else '', 'programma': programma}
 
 
 def _quando(ms) -> str:
@@ -242,12 +277,18 @@ def ricevi(voci: list) -> dict:
     """Le proposte di casa. Non toccano mai le scelte del titolare; tengono le voci che non arrivano più."""
     if not isinstance(voci, list) or len(voci) > MASSIMO_VOCI:
         raise NonValida('elenco delle voci mancante o troppo lungo')
-    t, n = adesso_ms(), {'nuove': 0, 'aggiornate': 0}
+    t, n = adesso_ms(), {'nuove': 0, 'aggiornate': 0, 'solo_informazioni': 0}
     for x in voci:
         if not isinstance(x, dict) or x.get('tipo') not in TIPI:
             continue
         sport, pinnacle = _testo(x.get('sport'), 30), _testo(x.get('pinnacle'), 200)
         if not sport or not pinnacle:
+            continue
+        if x.get('solo_dettagli'):
+            # 26/12/2026: una squadra aperta ricalcolata da casa senza una proposta nuova. Si aggiornano solo nota e
+            # informazioni di una voce che c'è già: la proposta di prima, le scelte e i rifiuti restano come sono.
+            n['solo_informazioni'] += Mappatura.objects.filter(tipo=x['tipo'], sport=sport, pinnacle=pinnacle).update(
+                nota=_testo(x.get('nota'), 300), dettagli=_dettagli(x.get('dettagli')), visto_ms=t)
             continue
         fiducia = x.get('fiducia')
         valori = {'paese': _testo(x.get('paese'), 80), 'proposta': _testo(x.get('proposta'), 200),
@@ -312,8 +353,10 @@ def aggiungi(tipo: str, sport: str, pinnacle: str, goldbet: str, utente: str) ->
 
 def per_casa() -> dict:
     """Le scelte del titolare, nella forma di dati/mappatura.json."""
-    fuori = {'leghe': [], 'squadre': [], 'mercati': [], 'adesso_ms': adesso_ms()}
+    fuori = {'leghe': [], 'squadre': [], 'mercati': [], 'aperte': [], 'adesso_ms': adesso_ms()}
     for m in Mappatura.objects.order_by('pk'):
+        if m.tipo == 'squadra' and not m.scelta and len(fuori['aperte']) < MASSIMO_VOCI:
+            fuori['aperte'].append([m.sport, m.pinnacle])      # da decidere: casa le ricalcola a ogni giro
         if not m.scelta and not m.rifiutate:
             continue
         dove = fuori[ELENCHI[m.tipo]]
