@@ -620,6 +620,46 @@ class Mappatura(TestCase):
         self.assertContains(squadre, 'Alto Adige - Bari')
         self.assertContains(squadre, 'Tutte le partite Goldbet per nazione e torneo')
 
+    def test_informazioni_in_piu_e_scelta_non_toccata(self):
+        """26/12/2026: dettagli dei due siti, prove e motivo nella voce; mercati e numeri dei tornei in fondo."""
+        from .models import Mappatura as M
+        voce = {'tipo': 'lega', 'sport': 'Basketball', 'pinnacle': 'Italy - Lega A', 'paese': 'Italia', 'proposta': 'Serie A',
+                'origine': 'suggerita', 'fiducia': 0.4,
+                'dettagli': {'pinnacle': [['numero del campionato', '487'], ['sesso', 'uomini']],
+                             'goldbet': [['numero del torneo', '890160'], ['numero della nazione', '7606']],
+                             'prove': ['8 partite su Pinnacle, 8 lette nel torneo Goldbet', '7 alla stessa ora (entro 10 minuti)'],
+                             'motivo': '', 'altro': 'ignorato'}}
+        mercato = {'tipo': 'mercato', 'sport': 'Basketball', 'pinnacle': '1st half Handicap', 'proposta': '', 'origine': 'nessuna',
+                   'dettagli': {'pinnacle': [['periodo', '1° tempo']], 'motivo': 'mercato non letto'}}
+        catalogo = {'tornei': {'Basketball': {'Italia': ['Serie A']}}, 'partite': {},
+                    'tornei_numeri': {'Basketball': {'Italia': [{'nome': 'Serie A', 'torneo_id': 890160, 'categoria_id': 7606,
+                                                                 'torneo_aams': 3, 'partite': 8, 'sesso': 'uomini', 'tipo': 'prima squadra'}]}},
+                    'mercati_gb': {'Basketball': [{'scheda': '1 Tempo', 'nome': 'T/T Handicap 1 Tempo', 'mti': [71], 'esiti': ['1', '2'],
+                                                   'linea': True, 'periodo': '1° tempo', 'unita': 'punti', 'tipo': 'handicap',
+                                                   'regole': '', 'letto': False}]},
+                    'mercati_pin': {'Basketball': [{'periodo': 1, 'periodo_nome': '1° tempo', 'descrizione': 'Half 1', 'tipo': 'handicap',
+                                                    'unita': 'punti', 'esiti': ['casa', 'ospite'], 'linea': True, 'partite': 143}]}}
+        corpo = {'voci': [voce, mercato], 'catalogo': catalogo}
+        r = self.client.post('/valuebet/api/mappatura/', json.dumps(corpo), content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        self.assertEqual(r.json()['nuove'], 2)
+        m = M.objects.get(tipo='lega')
+        self.assertEqual(sorted(m.dettagli), ['goldbet', 'pinnacle', 'prove'])
+        self.client.post('/valuebet/mappatura/', {'id': m.pk, 'azione': 'manuale', 'goldbet': 'Serie A1'})
+        self.client.post('/valuebet/api/mappatura/', json.dumps({'voci': [voce | {'dettagli': {'prove': ['nuova']}}]}),
+                         content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {CHIAVE}')
+        m.refresh_from_db()
+        self.assertEqual((m.scelta, m.come, m.dettagli), ('Serie A1', 'manuale', {'prove': ['nuova']}))
+        from .models import MappaturaElenco
+        self.assertIn('mercati_gb', MappaturaElenco.objects.get(pk=1).dati)      # un giro senza elenchi non li cancella
+        leghe = self.client.get('/valuebet/mappatura/?f=tutte')
+        self.assertContains(leghe, 'informazioni e prove')
+        self.assertContains(leghe, '<td>890160</td><td>7606</td>')
+        mercati = self.client.get('/valuebet/mappatura/?t=mercati')
+        self.assertContains(mercati, 'Perché manca: mercato non letto')
+        self.assertContains(mercati, 'Tutti i mercati dei due siti')
+        self.assertContains(mercati, 'data-v="T/T Handicap 1 Tempo · 71"')
+        self.assertContains(mercati, 'Half 1')
+
     def test_mercati(self):
         from .models import Mappatura as M
         voci = [{'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': 'Handicap', 'proposta': 'T/T Handicap Games · 73',

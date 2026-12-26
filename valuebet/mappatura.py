@@ -72,6 +72,58 @@ def _esempi(righe) -> list:
     return fuori
 
 
+def _dettagli(d) -> dict:
+    """La scheda in più di una voce (26/12/2026): coppie «etichetta, valore» dei due siti, prove usate, motivo."""
+    if not isinstance(d, dict):
+        return {}
+    fuori = {}
+    for lato in ('pinnacle', 'goldbet'):
+        coppie = [[_testo(c[0], 40), _testo(c[1], 200)] for c in (d.get(lato) or [])[:30]
+                  if isinstance(c, (list, tuple)) and len(c) == 2 and _testo(c[0], 40) and _testo(c[1], 200)]
+        if coppie:
+            fuori[lato] = coppie
+    prove = [_testo(p, 200) for p in (d.get('prove') or [])[:8] if _testo(p, 200)] if isinstance(d.get('prove'), list) else []
+    if prove:
+        fuori['prove'] = prove
+    if _testo(d.get('motivo'), 300):
+        fuori['motivo'] = _testo(d.get('motivo'), 300)
+    return fuori
+
+
+CAMPI_MERCATO_GB = ('scheda', 'nome', 'periodo', 'unita', 'tipo', 'regole')
+CAMPI_MERCATO_PIN = ('periodo_nome', 'descrizione', 'tipo', 'unita')
+
+
+def _elenchi_in_piu(c: dict) -> dict:
+    """Mercati dichiarati da Goldbet, mercati visti su Pinnacle e tornei Goldbet con i numeri, ripuliti."""
+    fuori = {'mercati_gb': {}, 'mercati_pin': {}, 'tornei_numeri': {}}
+    def numero(v):
+        return v if isinstance(v, int) and not isinstance(v, bool) else None
+    for sport, righe in (c.get('mercati_gb') or {}).items() if isinstance(c.get('mercati_gb'), dict) else []:
+        if sport in SPORT_NOMI and isinstance(righe, list):
+            fuori['mercati_gb'][sport] = [
+                {k: _testo(r.get(k), 120) for k in CAMPI_MERCATO_GB}
+                | {'mti': [n for n in (r.get('mti') or [])[:20] if numero(n) is not None],
+                   'esiti': [_testo(e, 40) for e in (r.get('esiti') or [])[:30] if _testo(e, 40)],
+                   'linea': bool(r.get('linea')), 'letto': bool(r.get('letto'))}
+                for r in righe[:500] if isinstance(r, dict) and _testo(r.get('nome'), 120)]
+    for sport, righe in (c.get('mercati_pin') or {}).items() if isinstance(c.get('mercati_pin'), dict) else []:
+        if sport in SPORT_NOMI and isinstance(righe, list):
+            fuori['mercati_pin'][sport] = [
+                {k: _testo(r.get(k), 80) for k in CAMPI_MERCATO_PIN}
+                | {'periodo': numero(r.get('periodo')), 'partite': numero(r.get('partite')), 'linea': bool(r.get('linea')),
+                   'esiti': [_testo(e, 40) for e in (r.get('esiti') or [])[:6] if _testo(e, 40)]}
+                for r in righe[:200] if isinstance(r, dict)]
+    for sport, paesi in (c.get('tornei_numeri') or {}).items() if isinstance(c.get('tornei_numeri'), dict) else []:
+        if sport in SPORT_NOMI and isinstance(paesi, dict):
+            fuori['tornei_numeri'][sport] = {
+                _testo(p, 80): [{'nome': _testo(t.get('nome'), 200), 'sesso': _testo(t.get('sesso'), 20), 'tipo': _testo(t.get('tipo'), 30)}
+                                | {k: numero(t.get(k)) for k in ('torneo_id', 'categoria_id', 'torneo_aams', 'partite')}
+                                for t in righe[:300] if isinstance(t, dict) and _testo(t.get('nome'), 200)]
+                for p, righe in list(paesi.items())[:400] if _testo(p, 80) and isinstance(righe, list)}
+    return {k: v for k, v in fuori.items() if v}
+
+
 def esempi_da_mostrare(m: Mappatura) -> list:
     fuori = []
     for r in m.esempi or []:
@@ -104,7 +156,11 @@ def ricevi_elenco(c) -> bool:
                          'inizio_ms': r['inizio_ms'] if isinstance(r.get('inizio_ms'), int) and not isinstance(r.get('inizio_ms'), bool) else None}
                         for r in righe[:80] if isinstance(r, dict) and _testo(r.get('partita'), 200)]
     e, _ = MappaturaElenco.objects.get_or_create(pk=1)
-    e.dati, e.aggiornato_ms = {'tornei': tornei, 'partite': partite}, adesso_ms()
+    in_piu = _elenchi_in_piu(c)
+    for k in ('mercati_gb', 'mercati_pin', 'tornei_numeri'):      # un giro senza questi elenchi non cancella quelli di prima
+        if k not in in_piu and (e.dati or {}).get(k):
+            in_piu[k] = e.dati[k]
+    e.dati, e.aggiornato_ms = {'tornei': tornei, 'partite': partite} | in_piu, adesso_ms()
     e.save()
     return True
 
@@ -146,7 +202,19 @@ def elenco_goldbet(tipo: str, sport: str) -> dict:
                 tornei.sort(key=lambda t: t['nome'])
                 gruppi.append({'sport': SPORT_NOMI.get(s, s), 'nome': paese or 'altri', 'gruppi': tornei,
                                'n': sum(len(t['partite']) for t in tornei)})
-    return {'gruppi': gruppi, 'aggiornato': _quando(e.aggiornato_ms) if e else '', 'dati': dati}
+    numeri = {s: v for s, v in (dati.get('tornei_numeri') or {}).items() if s in sport_scelti} if tipo == 'lega' else {}
+    for g in gruppi if tipo == 'lega' else []:          # i numeri di torneo e nazione accanto ai nomi
+        chiave = next((s for s, n in SPORT_NOMI.items() if n == g['sport']), g['sport'])
+        g['numeri'] = (numeri.get(chiave) or {}).get(g['nome']) or []
+    mercati = []
+    if tipo == 'mercato':
+        for s in sport_scelti:
+            gb = (dati.get('mercati_gb') or {}).get(s) or []
+            pin = (dati.get('mercati_pin') or {}).get(s) or []
+            if gb or pin:
+                mercati.append({'sport': SPORT_NOMI.get(s, s), 'goldbet': gb, 'pinnacle': pin,
+                                'letti': sum(1 for m in gb if m.get('letto')), 'n': len(gb)})
+    return {'gruppi': gruppi, 'mercati': mercati, 'aggiornato': _quando(e.aggiornato_ms) if e else '', 'dati': dati}
 
 
 def ricevi(voci: list) -> dict:
@@ -165,7 +233,7 @@ def ricevi(voci: list) -> dict:
                   'origine': _testo(x.get('origine'), 20), 'nota': _testo(x.get('nota'), 300), 'visto_ms': t,
                   'fiducia': float(fiducia) if isinstance(fiducia, (int, float)) and not isinstance(fiducia, bool) else None,
                   'candidati': [_testo(c, 200) for c in (x.get('candidati') or [])[:30] if _testo(c, 200)],
-                  'esempi': _esempi(x.get('esempi')),
+                  'esempi': _esempi(x.get('esempi')), 'dettagli': _dettagli(x.get('dettagli')),
                   'tornei_gb': [_testo(t, 200) for t in (x.get('tornei_gb') or [])[:6] if _testo(t, 200)]}
         _, nuova = Mappatura.objects.update_or_create(tipo=x['tipo'], sport=sport, pinnacle=pinnacle, defaults=valori)
         n['nuove' if nuova else 'aggiornate'] += 1

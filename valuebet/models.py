@@ -263,6 +263,7 @@ class Mappatura(models.Model):
     candidati = models.JSONField(default=list, blank=True)  # altri nomi Goldbet possibili (per scegliere a mano)
     esempi = models.JSONField(default=list, blank=True)     # partite trovate: dove, torneo, partita, inizio_ms
     tornei_gb = models.JSONField(default=list, blank=True)  # tornei Goldbet della competizione di una squadra («Nazione · Torneo»)
+    dettagli = models.JSONField(default=dict, blank=True)   # 26/12/2026: ciò che i due siti dicono, prove usate, motivo se manca
     nota = models.CharField(max_length=300, blank=True)
     scelta = models.CharField(max_length=200, blank=True)   # nome Goldbet scelto dal titolare
     scelta_paese = models.CharField(max_length=80, blank=True)

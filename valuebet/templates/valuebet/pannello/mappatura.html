@@ -24,6 +24,11 @@
 {% if x.esempi %}<details class="es"{% if x.da_decidere %} open{% endif %}><summary>partite trovate · {{ x.esempi|length }}</summary>
 <table>{% for e in x.esempi %}<tr><td><span class="dv {% if e.dove == 'Goldbet' %}g{% else %}p{% endif %}">{{ e.dove }}</span></td>
 <td><b>{{ e.partita }}</b><br><small>{{ e.torneo }}{% if e.nota %} · {{ e.nota }}{% endif %}</small></td><td class="q">{% firstof e.quando "—" %}</td></tr>{% endfor %}</table></details>{% endif %}
+{% if m.dettagli %}<details class="es inf"{% if x.da_decidere and m.dettagli.motivo %} open{% endif %}><summary>informazioni e prove{% if m.dettagli.motivo %} · manca{% endif %}</summary>
+{% if m.dettagli.motivo %}<div class="mot">Perché manca: {{ m.dettagli.motivo }}</div>{% endif %}
+{% if m.dettagli.prove %}<div class="prv"><b>Prove usate</b>{% for p in m.dettagli.prove %}<div>· {{ p }}</div>{% endfor %}</div>{% endif %}
+<div class="due">{% if m.dettagli.pinnacle %}<div><span class="dv p">Pinnacle</span>{% for k, v in m.dettagli.pinnacle %}<div><small>{{ k }}</small> {{ v }}</div>{% endfor %}</div>{% endif %}
+{% if m.dettagli.goldbet %}<div><span class="dv g">Goldbet</span>{% for k, v in m.dettagli.goldbet %}<div><small>{{ k }}</small> {{ v }}</div>{% endfor %}</div>{% endif %}</div></details>{% endif %}
 {% if tipo != 'mercato' %}<div class="casc" data-tipo="{{ tipo }}" data-sport="{{ m.sport }}" data-paese="{{ m.paese }}" data-torneo="{{ m.tornei_gb.0|default:'' }}"></div>{% endif %}</td>
 <td class="l"><div class="dec">
 {% if not m.scelta and m.proposta and m.proposta not in m.rifiutate %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="azione" value="conferma"><button class="btn ok" type="submit" title="conferma «{{ m.proposta }}»">✓</button></form>{% endif %}
@@ -41,8 +46,20 @@
 <p class="sub">quelli che casa ha letto da Goldbet{% if goldbet.aggiornato %} · aggiornato {{ goldbet.aggiornato }}{% endif %}{% if tipo == 'lega' %} · un tocco su un nome lo copia, da incollare nella voce con «Nazione · Torneo»{% endif %}</p>
 {% for g in goldbet.gruppi %}<details class="es gb"><summary>{% if not sport_scelto %}{{ g.sport }} · {% endif %}{{ g.nome }} · {{ g.n }}</summary>
 {% if g.tornei %}<div class="lista">{% for t in g.tornei %}<button type="button" class="copia" data-v="{{ g.nome }} · {{ t }}">{{ t }}</button>{% endfor %}</div>
+{% if g.numeri %}<table class="num"><tr><th class="l">torneo aperto adesso</th><th>n° torneo</th><th>n° nazione</th><th>AAMS</th><th>partite</th><th class="l">sesso · categoria</th></tr>
+{% for t in g.numeri %}<tr><td class="l">{{ t.nome }}</td><td>{{ t.torneo_id|default_if_none:"—" }}</td><td>{{ t.categoria_id|default_if_none:"—" }}</td><td>{{ t.torneo_aams|default_if_none:"—" }}</td><td>{{ t.partite|default_if_none:"—" }}</td><td class="l">{{ t.sesso }} · {{ t.tipo }}</td></tr>{% endfor %}</table>{% endif %}
 {% else %}{% for t in g.gruppi %}<div class="tg2">{{ t.nome }}</div>{% for r in t.partite %}<div class="pr"><span class="q">{% firstof r.quando "—" %}</span> {{ r.partita }}</div>{% endfor %}{% endfor %}{% endif %}
 </details>{% endfor %}</div>{% endif %}
+
+{% if goldbet.mercati %}<div class="card" style="margin-bottom:14px"><h3>Tutti i mercati dei due siti</h3>
+<p class="sub">Goldbet: i mercati che la pagina della partita dichiara, scheda per scheda; «letto» = il bot ne legge le quote, gli altri Goldbet li ha ma stanno in schede che oggi non si leggono. Periodo e unità sono ricavati dal nome del mercato. Pinnacle: periodo, tipo e unità visti nell'elenco delle partite{% if goldbet.aggiornato %} · aggiornato {{ goldbet.aggiornato }}{% endif %}.</p>
+{% for g in goldbet.mercati %}<details class="es gb"><summary>{% if g.goldbet %}{{ g.sport }} · Goldbet · {{ g.n }} mercati, {{ g.letti }} letti{% else %}{{ g.sport }} · Goldbet · nessuno{% endif %}</summary>
+<table class="num"><tr><th class="l">mercato</th><th>n°</th><th class="l">scheda</th><th class="l">periodo</th><th class="l">unità</th><th class="l">tipo</th><th class="l">esiti</th><th>linea</th><th class="l">regole</th><th>letto</th></tr>
+{% for r in g.goldbet %}<tr{% if not r.letto %} class="nl"{% endif %}><td class="l"><button type="button" class="copia" data-v="{{ r.nome }} · {{ r.mti.0 }}">{{ r.nome }}</button></td><td>{{ r.mti|join:", "|truncatechars:24 }}</td><td class="l">{{ r.scheda }}</td><td class="l">{{ r.periodo }}</td><td class="l">{{ r.unita }}</td><td class="l">{{ r.tipo }}</td><td class="l">{{ r.esiti|join:" · "|truncatechars:60 }}</td><td>{% if r.linea %}sì{% endif %}</td><td class="l">{{ r.regole }}</td><td>{% if r.letto %}sì{% else %}no{% endif %}</td></tr>{% endfor %}</table></details>
+{% if g.pinnacle %}<details class="es"><summary>{{ g.sport }} · Pinnacle · {{ g.pinnacle|length }} mercati</summary>
+<table class="num"><tr><th class="l">periodo</th><th>n°</th><th class="l">come lo chiama</th><th class="l">tipo</th><th class="l">unità</th><th class="l">esiti</th><th>linea</th><th>partite</th></tr>
+{% for r in g.pinnacle %}<tr><td class="l">{{ r.periodo_nome }}</td><td>{{ r.periodo|default_if_none:"—" }}</td><td class="l">{{ r.descrizione }}</td><td class="l">{{ r.tipo }}</td><td class="l">{{ r.unita }}</td><td class="l">{{ r.esiti|join:" · " }}</td><td>{% if r.linea %}sì{% endif %}</td><td>{{ r.partite|default_if_none:"" }}</td></tr>{% endfor %}</table></details>{% endif %}
+{% endfor %}</div>{% endif %}
 
 <form class="card" method="post">{% csrf_token %}<input type="hidden" name="azione" value="aggiungi"><h3>Aggiungi un'associazione a mano</h3>
 <p class="sub">per un nome che casa non ha ancora mandato: scrivilo esattamente come su Pinnacle e come su Goldbet</p>
@@ -56,6 +73,10 @@
 .mappa .prop b{color:#ffd7a8}.dec{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.dec form{margin:0}
 .man{display:flex;gap:6px;align-items:center}.man input{width:180px}.btn.ok{background:#2e8b57}.btn.ok,.dec .btn.ro{padding:6px 11px}
 .neg{color:#ff9b8f!important}
+.inf summary{color:#c9b8ff}.inf .due{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-top:5px}.inf .due>div{min-width:170px}
+.inf .mot{font-size:12px;color:#ffb35c;margin-top:4px}.inf .prv{font-size:12px;margin-top:4px;color:#cfcfcf}.inf .prv b{color:#8fd3a8;font-weight:600}
+.num{border-collapse:collapse;margin-top:6px;font-size:12px;width:100%}.num th,.num td{padding:3px 8px 3px 0;text-align:right;border-bottom:1px solid #262626;vertical-align:top}
+.num .l{text-align:left}.num th{color:#9c9c9c;font-weight:500}.num tr.nl td{color:#8a8a8a}.num .copia{border-radius:6px;text-align:left}
 .es{margin-top:6px}.es summary{cursor:pointer;color:#9fc5ff;font-size:12px}.es table{border-collapse:collapse;margin-top:4px;width:100%}
 .mappa .es td,.mappa tr.dd .es td:first-child{border:0!important}.es td{padding:2px 6px 2px 0!important;font-size:12px;vertical-align:top}.es td.q{white-space:nowrap;color:#cfcfcf}
 .casc{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.casc:before{content:'da Goldbet:';font-size:11px;color:#8fd3a8;width:100%}
