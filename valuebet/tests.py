@@ -660,6 +660,44 @@ class Mappatura(TestCase):
         self.assertContains(mercati, 'data-v="T/T Handicap 1 Tempo · 71"')
         self.assertContains(mercati, 'Half 1')
 
+    def test_voce_del_mercato_con_unita_prende_il_posto_della_vecchia(self):
+        from .models import Mappatura as M
+        self.manda([{'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': 'Handicap', 'proposta': 'T/T Handicap Games · 73', 'origine': 'suggerita'},
+                    {'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': '1st half Esito finale', 'proposta': '', 'origine': 'nessuna'}])
+        self.client.post('/valuebet/mappatura/', {'id': M.objects.get(pinnacle='Handicap').pk, 'azione': 'rifiuta'})
+        self.client.post('/valuebet/mappatura/', {'id': M.objects.get(pinnacle='1st half Esito finale').pk, 'azione': 'manuale',
+                                                 'goldbet': 'Vincente (escl. ritiro) Set 1 · 7967'})
+        nuove = [{'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': 'Handicap · set', 'sostituisce': 'Handicap', 'proposta': '',
+                  'origine': 'nessuna', 'dettagli': {'pinnacle': [['unità', 'set']], 'motivo': 'Goldbet non dichiara un mercato'}},
+                 {'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': 'Handicap · game', 'proposta': 'T/T Handicap Games · 73', 'origine': 'suggerita'},
+                 {'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': '1st half Esito finale · set', 'sostituisce': '1st half Esito finale',
+                  'proposta': 'Vincente (escl. ritiro) Set 1 · 7967', 'origine': 'suggerita'}]
+        self.manda(nuove)
+        self.manda(nuove)                                   # un secondo giro non cambia niente
+        self.assertEqual(sorted(M.objects.filter(tipo='mercato').values_list('pinnacle', flat=True)),
+                         ['1st half Esito finale · set', 'Handicap · game', 'Handicap · set'])
+        v = M.objects.get(pinnacle='Handicap · set')
+        self.assertEqual((v.rifiutate, v.dettagli['pinnacle']), (['T/T Handicap Games · 73'], [['unità', 'set']]))
+        self.assertEqual(M.objects.get(pinnacle='1st half Esito finale · set').come, 'manuale')
+        self.assertEqual(M.objects.get(pinnacle='Handicap · game').rifiutate, [])
+        casa = {x['pinnacle']: x for x in self.casa()['mercati']}
+        self.assertEqual(casa['1st half Esito finale · set']['goldbet'], 'Vincente (escl. ritiro) Set 1 · 7967')
+
+    def test_elenchi_veri_di_casa(self):
+        import os
+        from . import mappatura as mp
+        f = os.environ.get('VB_ELENCHI_PROVA')
+        if not f or not os.path.exists(f):
+            self.skipTest('senza il file degli elenchi di casa')
+        with open(f, encoding='utf-8') as h:
+            c = json.load(h)
+        mp.ricevi_elenco({'tornei': {}, 'partite': {}} | c)
+        m = {g['sport']: g for g in mp.elenco_goldbet('mercato', '')['mercati']}
+        print({s: (g['n'], g['letti'], len(g['pinnacle'])) for s, g in m.items()})
+        for g in m.values():
+            self.assertTrue(g['goldbet'] and g['pinnacle'])
+        self.assertContains(self.client.get('/valuebet/mappatura/?t=mercati&f=tutte'), 'T/T Handicap 1 Tempo')
+
     def test_mercati(self):
         from .models import Mappatura as M
         voci = [{'tipo': 'mercato', 'sport': 'Tennis', 'pinnacle': 'Handicap', 'proposta': 'T/T Handicap Games · 73',

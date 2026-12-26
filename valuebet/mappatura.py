@@ -217,6 +217,27 @@ def elenco_goldbet(tipo: str, sport: str) -> dict:
     return {'gruppi': gruppi, 'mercati': mercati, 'aggiornato': _quando(e.aggiornato_ms) if e else '', 'dati': dati}
 
 
+def _passa_alla_voce_con_unita(sport: str, vecchia: str, nuova: str) -> None:
+    """26/12/2026 (il titolare: «le voci vecchie… aggiornale o eliminale»): le voci dei mercati ora portano l'unità
+    («Handicap · set»). La voce di prima senza unità («Handicap») diventa quella nuova con le decisioni già prese
+    (scelta, rifiuti); se la nuova c'è già, le passa le decisioni che a quella mancano e sparisce."""
+    if not vecchia or vecchia == nuova:
+        return
+    prima = Mappatura.objects.filter(tipo='mercato', sport=sport, pinnacle=vecchia).first()
+    if prima is None:
+        return
+    dopo = Mappatura.objects.filter(tipo='mercato', sport=sport, pinnacle=nuova).first()
+    if dopo is None:
+        prima.pinnacle = nuova
+        prima.save(update_fields=['pinnacle'])
+        return
+    if not dopo.scelta and not dopo.rifiutate:
+        for campo in ('scelta', 'scelta_paese', 'come', 'rifiutate', 'deciso_ms', 'utente'):
+            setattr(dopo, campo, getattr(prima, campo))
+        dopo.save()
+    prima.delete()
+
+
 def ricevi(voci: list) -> dict:
     """Le proposte di casa. Non toccano mai le scelte del titolare; tengono le voci che non arrivano più."""
     if not isinstance(voci, list) or len(voci) > MASSIMO_VOCI:
@@ -235,6 +256,8 @@ def ricevi(voci: list) -> dict:
                   'candidati': [_testo(c, 200) for c in (x.get('candidati') or [])[:30] if _testo(c, 200)],
                   'esempi': _esempi(x.get('esempi')), 'dettagli': _dettagli(x.get('dettagli')),
                   'tornei_gb': [_testo(t, 200) for t in (x.get('tornei_gb') or [])[:6] if _testo(t, 200)]}
+        if x['tipo'] == 'mercato':
+            _passa_alla_voce_con_unita(sport, _testo(x.get('sostituisce'), 200), pinnacle)
         _, nuova = Mappatura.objects.update_or_create(tipo=x['tipo'], sport=sport, pinnacle=pinnacle, defaults=valori)
         n['nuove' if nuova else 'aggiornate'] += 1
     return n
