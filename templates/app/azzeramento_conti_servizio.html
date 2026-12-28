@@ -8,7 +8,10 @@
     [data-bs-toggle="collapse"] .chevron { transition: transform .2s; }
     [data-bs-toggle="collapse"]:not(.collapsed) .chevron { transform: rotate(90deg); }
     .conto-header { cursor: pointer; }
+    /* Riga agganciata dal CSV: verde chiaro nel tema chiaro (testo scuro leggibile),
+       verde traslucido nel tema scuro così il testo chiaro e i colori degli importi restano leggibili. */
     tr.match-csv td { background: #d1e7dd !important; }
+    [data-bs-theme="dark"] tr.match-csv td { background: rgba(25, 135, 84, .32) !important; }
 </style>
 <div class="row mb-4">
     <div class="col">
