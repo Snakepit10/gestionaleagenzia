@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
+from . import accettazione as acc
 from . import comandi as cmd
 from . import conti, grafici, totp
 from . import mappatura as mappa
@@ -180,16 +181,51 @@ def _filtri(request) -> dict:
     return f
 
 
-def _matrice(request, righe, ammesse, base_r, base_c, pr='r', pc='c') -> dict:
+def _matrice(request, righe, ammesse, base_r, base_c, pr='r', pc='c', fai=conti.matrice) -> dict:
     """Matrice con righe e colonne scelte dal titolare (parametri `pr`, `pc`), gli altri parametri tenuti."""
     dr = conti.dimensione(request.GET.get(pr), ammesse, base_r)
     dc = conti.dimensione(request.GET.get(pc), ammesse, base_c)
     if dc == dr:
         dc = base_c if base_c != dr else base_r
-    m = conti.matrice(righe, dr, dc)
+    m = fai(righe, dr, dc)
     m |= {'pr': pr, 'pc': pc, 'scelte': [(k, conti.DIMENSIONI[k][0]) for k in ammesse],
           'nascosti': [(k, v) for k, vs in request.GET.lists() for v in vs if k not in (pr, pc)]}
     return m
+
+
+def _accettazione(request, g: str) -> tuple[dict | None, dict]:
+    """(la fotografia da usare, le voci per la pagina). Si corregge di base dove la stima c'è; `acc=0` = carta intera."""
+    foto = acc.foto() if g == acc.GRUPPO else None
+    intera = request.GET.get('acc') == '0'
+    voci = {'acc_c_e': foto is not None, 'acc_intera': intera, 'link_acc': _link(request, acc=None if intera else '0'),
+            'acc_t': acc.intestazione(foto, cmd.adesso_ms()) if foto else None}
+    return (None if intera else foto), voci
+
+
+def _per_condizione(g: str, f: dict, q) -> dict:
+    """I filtri come condizione di strategia: con i numeri corretti gli ordini mostrati sono solo dell'Ascolto, e una
+    strategia che nasce da lì deve contare gli stessi."""
+    corretti = g == acc.GRUPPO and q.get('acc') != '0' and acc.foto() is not None
+    return f | {'servizio': ['ascolto']} if corretti and not f.get('servizio') else f
+
+
+def _strategie_corrette(foto: dict, elenco: list[dict], righe: list[dict], p, vere: list[dict]) -> None:
+    """Su ogni strategia della fotografia: il giudizio di casa (`a`), i conti dalla registrazione (`k`) e quelli di prima
+    (`kb`, backtest) con periodo e filtri scelti; le giocate vere (`vere`) sono di ogni strategia in cui il loro ordine
+    rientrava dopo la registrazione, perché sulla giocata c'è scritto solo il servizio. In ordine di giudizio, poi di z, come su Telegram."""
+    di_casa, posto = {v['regola']: v for v in foto['strategie']}, {n: i for i, n in enumerate(foto['nomi'])}
+    for x in elenco:
+        v = di_casa.get(x['nome'])
+        x['a'] = acc.scheda(v)
+        if v is None or x['nome'] not in posto or 'dal_ms' not in v:
+            continue
+        sue, dal = [o for o in righe if posto[x['nome']] in o['nomi']], v['dal_ms']
+        x['k'] = acc.conto([dict(o) for o in sue if o['creato_ms'] >= dal], *acc.tratto(foto, p, dal))
+        suoi = {o['ordine'] for o in sue if o['creato_ms'] >= dal}
+        x['mie'] = [g for g in vere if g['ordine'] in suoi]
+        x['r'] = conti.riepilogo(x['mie'])
+        x['kb'] = acc.conto([dict(o) for o in sue if o['creato_ms'] < dal], *acc.tratto(foto, p, al_ms=dal))
+    elenco.sort(key=lambda x: (x['a']['giudizio'] if x['a'] else 9, -(((x['a'] or {}).get('corretta') or {}).get('z') or -99)))
 
 
 def _saldi(p: conti.Periodo) -> list[dict]:
@@ -311,10 +347,17 @@ def strategie(request):
     anche_ritirate = request.GET.get('tutte') == '1'
     ripetuti = request.GET.get('rip') == '1'
     elenco = conti.elenco_strategie(g, p, righe, anche_ritirate, ammessi, ripetuti)
+    foto, voci_acc = _accettazione(request, g)
+    corrette = acc.ordini(foto, p, f) if foto else []
+    if foto:
+        _strategie_corrette(foto, elenco, corrette, p, righe)
     scelta = request.GET.get('s') or ''
     if scelta and not any(x['nome'] == scelta for x in elenco):
         tutte = conti.elenco_strategie(g, p, righe, True, ammessi, ripetuti)
-        elenco = tutte if any(x['nome'] == scelta for x in tutte) else elenco
+        if any(x['nome'] == scelta for x in tutte):
+            elenco = tutte
+            if foto:
+                _strategie_corrette(foto, elenco, corrette, p, righe)
     if not any(x['nome'] == scelta for x in elenco):           # strategia di un'altra categoria: la prima di questa
         scelta = elenco[0]['nome'] if elenco else ''
     for x in elenco:
@@ -326,7 +369,7 @@ def strategie(request):
         'ritirate': Strategia.objects.filter(stato='ritirata').count(),
         'f': f, 'avanzati': avanzati, 'link_pulito': link_pulito, 'opz': _opzioni(f, conti.scelte_carta(g)), 'attivi': _attivi(request, f),
         'filtrato': conti.filtrato(f), 'ripetuti': ripetuti, 'link_rip': _link(request, rip=None if ripetuti else '1'),
-        'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 's', 'tutte', 'vista', 'rip')],
+        'nascosti': [(k, v) for k, v in request.GET.items() if k in ('g', 'p', 'da', 'a', 's', 'tutte', 'vista', 'rip', 'acc')],
         'q_attuale': request.GET.urlencode(),
         # comandi sulle strategie mandati e non ancora eseguiti dal nodo: l'interruttore lo dice
         'in_corso': {c.valore.split('|')[0] for c in Comando.objects.filter(
@@ -334,17 +377,27 @@ def strategie(request):
         # 13/12/2026, il titolare: «ho impostato tutte le strategie a 1 € e avete giocato a 5 €». Una strategia senza
         # importo suo gioca l'importo base delle puntate: va mostrato, non lasciato vuoto
         'importo_base': _importo_base(),
-    }
-    ctx['cond_prova'], ctx['cond_errore'] = conti.condizione_da_filtri(g, f)
+        'riepilogo': acc.scheda(foto.get('confermate')) if foto else None,
+    } | voci_acc
+    ctx['cond_prova'], ctx['cond_errore'] = conti.condizione_da_filtri(g, _per_condizione(g, f, request.GET))
     if scelta:
         alias = conti.alias_strategie(x['strategia'] for x in righe)
         mie = [x for x in righe if alias.get(x['strategia'], x['strategia']) == scelta]
         tolti = []
-        ordini = conti.ordini_strategia(scelta, g, p, ammessi, ripetuti, tolti)
+        info = next((x for x in elenco if x['nome'] == scelta), None)
+        mie = (info or {}).get('mie', mie)
+        k = (info or {}).get('k')                # corretta con l'accettazione, se casa l'ha stimata
+        if k:
+            stime = {o['ordine']: o['p'] for o in k['righe']}
+            ordini = conti.ordini_strategia(scelta, g, p, None, True, ids=set(stime))
+            for o in ordini:
+                o['p'] = stime.get(o['ordine'])
+        else:
+            ordini = conti.ordini_strategia(scelta, g, p, ammessi, ripetuti, tolti)
         carta = sorted((o for o in ordini if o['chiusa']), key=lambda o: o['creato_ms'])
         cc = conti.conti_carta(carta)
         # backtest: la stessa condizione sugli ordini nati prima della registrazione (13/12/2026)
-        prima = conti.ordini_strategia(scelta, g, p, ammessi, ripetuti, prova=False)
+        prima = conti.ordini_strategia(scelta, g, p, ammessi, ripetuti, prova=False) if not k else []
         bc = conti.conti_carta(sorted((o for o in prima if o['chiusa']), key=lambda o: o['creato_ms']))
         ff = conti.fascia_fortuna(mie)
         n = len(ff['cur'])
@@ -358,7 +411,6 @@ def strategie(request):
                          mercato_nome=conti.nome_mercato(o['mercato']), etichetta=grafici.servizio(o['servizio'])[0],
                          colore=grafici.servizio(o['servizio'])[1], esito_nome=conti.ESITI.get(o['esito_carta'], 'in attesa'))
                     for o in ordini][:quante]
-        info = next((x for x in elenco if x['nome'] == scelta), None)
         if info and info.get('condizione'):
             info['filtri'] = _filtri_strategia(info, g)
         # l'ultimo comando su questa strategia, se non è andato a buon fine: deve vedersi, con il motivo
@@ -377,11 +429,18 @@ def strategie(request):
             'imbuto': conti.imbuto(ordini, mie),
             'tolti': tolti[0] if tolti else 0,
             'm_vere': _matrice(request, mie, conti.DIM_GIOCATE, 'sport', 'quota', pr='rv', pc='cv'),
-            'm_carta': _matrice(request, carta, conti.DIM_CARTA, 'mercato', 'quota', pr='rc', pc='cc'),
+            'm_carta': _matrice(request, k['righe'], conti.DIM_CARTA, 'mercato', 'quota', pr='rc', pc='cc', fai=acc.matrice) if k
+            else _matrice(request, carta, conti.DIM_CARTA, 'mercato', 'quota', pr='rc', pc='cc'),
             'vista': vista, 'elenco_g': elenco_g, 'elenco_o': elenco_o, 'n_ordini': len(ordini), 'n_giocate': len(mie),
             'altre': (len(mie) if vista == 'giocate' else len(ordini)) > quante, 'link_altre': _link(request, n=quante + 300),
             'link_giocate': _link(request, vista='giocate', n=None), 'link_ordini': _link(request, vista='ordini', n=None),
         }
+        if k:
+            kb = info['kb']
+            for nome, conto, colore, alto in (('k', k, grafici.GIA, 220), ('kb', kb, grafici.GRI, 200)):
+                gg, vals, calo = acc.curva(conto['righe'])
+                ctx |= {nome: conto, 'calo_' + nome: calo,
+                        'graf_' + nome: grafici.linee([(vals, colore, '')], h=alto, etichette=gg) if vals else ''}
     return render(request, 'valuebet/pannello/strategie.html', ctx)
 
 
@@ -398,8 +457,16 @@ def backtest(request):
     g, p = conti.gruppo(request.GET.get('g')), conti.periodo(request.GET, base='tutto')
     f, avanzati, link_pulito = _filtri_segnale(request)
     ripetuti, tolti = request.GET.get('rip') == '1', []
-    ordini = conti.carta(g, p, f, ripetuti=ripetuti, tolti=tolti)
+    foto, voci_acc = _accettazione(request, g)
+    k = acc.conto(acc.ordini(foto, p, f), *acc.tratto(foto, p)) if foto else None
+    ordini = [] if k else conti.carta(g, p, f, ripetuti=ripetuti, tolti=tolti)
     c = conti.conti_carta(ordini)
+    if k:
+        gg, vals, calo = acc.curva(k['righe'])
+        voci_acc |= {'k': k, 'calo_k': calo, 'graf_k': grafici.linee([(vals, grafici.GIA, '')], h=260, etichette=gg) if vals else '',
+                     'v': acc.verdetto(k, foto['soglie']), 'k_sport': acc.per_dimensione(k['righe'], 'sport'),
+                     'k_mercati': acc.per_dimensione(k['righe'], 'mercato')}
+    righe_m, fai = (k['righe'], acc.matrice) if k else (ordini, conti.matrice)
     sc = conti.scelte_carta(g)
     ctx = _base(request, 'backtest', g, p, carta=True) | {
         'c': c, 'f': f, 'scelte': sc, 'nomi_sport': conti.SPORT, 'opz': _opzioni(f, sc), 'attivi': _attivi(request, f),
@@ -408,10 +475,10 @@ def backtest(request):
         'avanzati': avanzati,
         'link_pulito': link_pulito,
         'graf': grafici.linee([(c['curva'], grafici.GIA, '')], h=260, etichette=c['giorni']) if c['curva'] else '',
-        'm': _matrice(request, ordini, conti.DIM_CARTA, 'mercato', 'quota'),
-        'm2': _matrice(request, ordini, conti.DIM_CARTA, 'sport', 'quota', pr='r2', pc='c2'),
-    }
-    ctx['cond_prova'], ctx['cond_errore'] = conti.condizione_da_filtri(g, f)
+        'm': _matrice(request, righe_m, conti.DIM_CARTA, 'mercato', 'quota', fai=fai),
+        'm2': _matrice(request, righe_m, conti.DIM_CARTA, 'sport', 'quota', pr='r2', pc='c2', fai=fai),
+    } | voci_acc
+    ctx['cond_prova'], ctx['cond_errore'] = conti.condizione_da_filtri(g, _per_condizione(g, f, request.GET))
     # arrivati da «Modifica i filtri» di una strategia: la versione nuova e le sue condizioni che non sono filtri
     ctx['modifica'] = conti.Strategia.objects.filter(nome=request.GET.get('versione_di', '')).first()
     ctx['resto'] = ' '.join(request.GET.get('resto', '').split())[:conti.CONDIZIONE_MASSIMA]
@@ -437,7 +504,7 @@ def strategia_nuova(request):
         indietro = '/valuebet/strategie/'
     if 'q' in request.POST:
         q = QueryDict(request.POST['q'])
-        condizione, errore = conti.condizione_da_filtri(conti.gruppo(q.get('g')), _filtri_di(q))
+        condizione, errore = conti.condizione_da_filtri(conti.gruppo(q.get('g')), _per_condizione(conti.gruppo(q.get('g')), _filtri_di(q), q))
         resto = ' '.join(request.POST.get('resto', '').split())
         if condizione and resto:            # condizioni della strategia di partenza che non sono filtri del pannello
             condizione = f'{condizione} AND {resto}'

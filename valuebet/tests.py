@@ -566,6 +566,81 @@ class Pannello(TestCase):
         r = anon.post('/valuebet/api/sistema/', data=json.dumps({'giro': giro}), content_type='application/json')
         self.assertEqual(r.status_code, 401)
 
+@override_settings(VALUEBET_CHIAVE=CHIAVE, VALUEBET_UTENTI=[])
+class Accettazione(TestCase):
+    """30/12/2026: Strategie e Backtest corretti con l'accettazione di Goldbet stimata a casa."""
+
+    def setUp(self):
+        Pannello.setUp(self)
+        from . import accettazione
+        from .models import Istantanea, Ordine, Segnale, Strategia
+        accettazione._ultima.clear()
+        self.adesso = int(time.time() * 1000)
+        self.dal = self.adesso - 4 * accettazione.GIORNO
+        Strategia.objects.create(nome='ag-acc', titolo='Con accettazione')
+        ordini = {}
+        # 30 partite, due ordini l'una: quello con CLV alta Goldbet non lo prende quasi mai
+        for i in range(60):
+            alta, k = i % 2, f'PM|PT{i // 2}|{i}|0|0'
+            Segnale.objects.create(chiave=k, servizio='ascolto', modo='PM', tipo='singola', sport='CAL' if i % 4 < 2 else 'BAS',
+                                   mercato='Total \u00b7 Over 2.5', evento=f'Partita {i // 2}', quota_gb=2.0, pct_surebet=9.0, rilevato_ms=self.dal)
+            Ordine.objects.create(ordine=f'a{i}', chiave=k, modalita='simulazione', creato_ms=self.dal + (i + 1) * 60_000, importo=1,
+                                  esito_carta='W' if alta else 'L', profitto_carta=1.0 if alta else -1.0, quota_chiesta=2.0,
+                                  clv_chiusura=(0.20 if alta else -0.01) + (i // 2 % 3) * 0.001)
+            ordini[f'a{i}'] = [0.1 if alta else 0.9, None, None, [0], 2.0 if alta else 4.0, 1.0, 1,
+                               (0.20 if alta else -0.01) + (i // 2 % 3) * 0.001, 1.0 if alta else -1.0]
+        conto = {'giudizio': 1, 'motivo': 'mancano 240 ordini', 'dal_ms': self.dal + 21 * 60_000, 'attese_al_giorno': 5.0, 'al_giorno': 10.0,
+                 'corretta': {'media': 0.012, 'errore': 0.01, 'z': 1.2, 'n': 60, 'partite': 30}, 'accettate': 4, 'tentate': 9, 'vera': None,
+                 'puntate': {'utile': 77.0, 'utile_da': -5.0, 'utile_a': 160.0, 'media': 6.4, 'minimo': 1, 'massimo': 20, 'mese': 4321.0}}
+        foto = {'t': self.adesso, 'dal_ms': self.dal, 'modello': {'tentate': 1620, 'accettate': 725}, 'nomi': ['ag-acc'],
+                'strategie': [{'regola': 'ag-acc', **conto}], 'confermate': {**conto, 'quante': 3}, 'ordini': ordini,
+                'soglie': {'ordini': 300, 'partite': 60, 'z': 2.0}}
+        from .models import Giocata
+        for i in (4, 50):                              # la prima è di prima della registrazione
+            Giocata.objects.create(giocata=900 + i, ordine=f'a{i}', chiave=f'PM|PT{i // 2}|{i}|0|0', servizio='ascolto', tipo='singola', modo='PM',
+                                   strategia='Ascolto Pinnacle', quota=2.0, importo=1, piazzata_ms=self.adesso, esito='W', profitto=1, unita=1)
+        Istantanea.objects.create(nome='accettazione', dati=gzip.compress(json.dumps(foto).encode()), creata_ms=self.adesso)
+
+    def test_i_conti_pesano_con_la_probabilita(self):
+        from . import accettazione, conti
+        p = conti.periodo({'p': 'tutto'})
+        f = accettazione.foto()
+        k = accettazione.conto(accettazione.ordini(f, p, {}), *accettazione.tratto(f, p))
+        self.assertEqual((k['ordini'], k['c']['n'], k['c']['partite']), (60, 60, 30))
+        self.assertAlmostEqual(k['carta']['media'], 0.096, places=4)          # carta intera: metà a +20%, metà a -1%
+        self.assertAlmostEqual(k['c']['media'], 0.9 * -0.01 + 0.1 * 0.20 + 0.001, places=4)
+        self.assertAlmostEqual(k['unita'], 30 * 0.1 - 30 * 0.9)
+        self.assertAlmostEqual(k['attese'], 30.0)
+        # filtri con i valori della nascita (2% e 4%), non con quelli del segnale rinato (9%)
+        self.assertEqual(len(accettazione.ordini(f, p, {'sb_min': 3.0})), 30)
+
+    def test_una_selezione_conta_una_volta_e_la_tenuta_abbassa_solo_il_volume(self):
+        from . import accettazione
+        base = {'partita': 'x', 'clv': 0.02, 'chiusa': True, 'unita': 1.0, 'p': 0.5, 'p_prima': 0.5}
+        righe = [dict(base, chiave=f'k{i}', partita=f'm{i}', creato_ms=i, tentata='rifiutata' if i % 4 else 'accettata') for i in range(80)]
+        k = accettazione.conto(righe + [dict(righe[1], creato_ms=99)], 0, accettazione.GIORNO)
+        self.assertEqual((k['ordini'], k['tenuta'], k['attese']), (80, 0.5, 20.0))
+        self.assertAlmostEqual(k['c']['media'], 0.02)
+
+    def test_pagine_corrette_e_carta_intera(self):
+        html = self.client.get('/valuebet/backtest/?g=pm-s&p=tutto').content.decode()
+        self.assertIn("Corretta con l'accettazione di Goldbet", html)
+        self.assertIn('−24,0', html)
+        self.assertIn('s.servizio IN (&#x27;ascolto&#x27;)', html)          # la strategia nuova conta gli stessi ordini
+        html = self.client.get('/valuebet/backtest/?g=pm-s&p=tutto&acc=0').content.decode()
+        self.assertIn('Torna ai numeri corretti', html)
+        self.assertIn('Unità sulla carta', html)
+        self.assertIn("l'accettazione di Goldbet non è stimata", self.client.get('/valuebet/backtest/?g=lv-s').content.decode())
+        html = self.client.get('/valuebet/strategie/?g=pm-s&s=ag-acc&vista=ordini').content.decode()
+        for testo in ('Le confermate insieme', 'mancano 240 ordini', '+77 €', 'in corso', 'Accettazione</th>', 'Ordini (40)', '4.321 €',
+                      'Giocate vere (1)'):
+            self.assertIn(testo, html)
+        self.assertEqual(self.client.get('/valuebet/strategie/?g=pm-s&s=ag-acc&acc=0').status_code, 200)
+
+    def test_senza_ordini_nei_filtri_non_si_rompe(self):
+        for pagina in ('strategie/?s=ag-acc&', 'backtest/?'):
+            self.assertEqual(self.client.get(f'/valuebet/{pagina}g=pm-s&sb_min=90').status_code, 200)
+
 
 class FiltroCalo(TestCase):
     """12/12/2026: filtro «dopo un calo di Pinnacle» (1 calo, 0 partita ferma dell'ascolto) nel Backtest e nelle strategie."""

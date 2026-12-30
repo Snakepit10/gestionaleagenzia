@@ -780,11 +780,11 @@ def elenco_strategie(g: str, p: Periodo, righe: list[dict], anche_ritirate=False
 
 
 def ordini_strategia(nome: str, g: str, p: Periodo, ammessi: set | None = None, ripetuti=False, tolti: list | None = None,
-                     prova=True) -> list[dict]:
+                     prova=True, ids: set | None = None) -> list[dict]:
     """Gli ordini (veri e sulla carta) di una strategia nel gruppo e periodo, con partita, mercato, esito sulla carta,
-    tentativi e giocata. Dal più recente."""
+    tentativi e giocata. Dal più recente. `ids`: proprio questi ordini, già scelti."""
     modo, tipo, _ = GRUPPI[g]
-    ids = set(StrategiaOrdine.objects.filter(strategia=nome, prova=prova).values_list('ordine', flat=True))
+    ids = ids if ids is not None else set(StrategiaOrdine.objects.filter(strategia=nome, prova=prova).values_list('ordine', flat=True))
     if ammessi is not None:
         ids &= ammessi
     qs = Ordine.objects.filter(ordine__in=ids)

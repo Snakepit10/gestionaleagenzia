@@ -3,14 +3,16 @@
 {% block corpo %}{% with titolo="Backtest" %}{% include "valuebet/pannello/_barra.html" %}{% endwith %}
 <p class="note" style="margin:0 0 14px">Numeri sul passato, solo carta: ogni ordine (simulato o vero) regolato alla quota chiesta, a puntata fissa. Formulano ipotesi, non le confermano. Mai sommati alle giocate vere.</p>
 
-<p class="info" style="margin:0 0 14px">{% if ripetuti %}Mostrati anche gli ordini ripetuti nella stessa direzione su linee diverse (Over 164,5, Over 165,5…): vincono e perdono insieme e gonfiano i numeri. <a href="{{ link_rip }}">Tienine uno solo</a>{% else %}Un solo ordine per partita, mercato e direzione, il primo: ordini ripetuti su altre linee tolti: {{ tolti|intero }}. Il lato opposto resta. <a href="{{ link_rip }}">Mostrali</a>{% endif %}</p>
+{% if k %}<p class="info" style="margin:0 0 14px{% if acc_t.ferma %};color:#f0a040{% endif %}">{% if acc_t.ferma %}⚠️ Conto fermo da ore. {% endif %}<b>Corretta con l'accettazione di Goldbet</b>: ogni ordine dell'Ascolto pesa quanto la probabilità che Goldbet lo accetti, imparata da {{ acc_t.tentate|intero }} tentativi veri ({{ acc_t.accettate|intero }} accettati). Una selezione conta una volta. Stime dal {{ acc_t.dal }}, conto del {{ acc_t.quando }}, rifatto ogni ora. <a href="{{ link_acc }}">Vedi la carta intera</a></p>
+{% else %}{% if acc_c_e %}<p class="note" style="margin:0 0 14px">Carta intera: conta anche gli ordini che Goldbet non avrebbe accettato. <a href="{{ link_acc }}">Torna ai numeri corretti con l'accettazione</a></p>{% elif g != 'pm-s' %}<p class="note" style="margin:0 0 14px">Qui l'accettazione di Goldbet non è stimata (la stima c'è solo per il prematch a singole dell'Ascolto): i numeri sono della carta intera.</p>{% else %}<p class="note" style="margin:0 0 14px">Le stime dell'accettazione non sono ancora arrivate da casa: i numeri sono della carta intera.</p>{% endif %}
+<p class="info" style="margin:0 0 14px">{% if ripetuti %}Mostrati anche gli ordini ripetuti nella stessa direzione su linee diverse (Over 164,5, Over 165,5…): vincono e perdono insieme e gonfiano i numeri. <a href="{{ link_rip }}">Tienine uno solo</a>{% else %}Un solo ordine per partita, mercato e direzione, il primo: ordini ripetuti su altre linee tolti: {{ tolti|intero }}. Il lato opposto resta. <a href="{{ link_rip }}">Mostrali</a>{% endif %}</p>{% endif %}
 <div class="grid gl">
 <div class="col" style="gap:0">
 {% if modifica %}<div class="card" style="margin-bottom:14px;border-color:#338ced"><h3>✏️ Stai modificando «{{ modifica.titolo|default:modifica.nome }}»</h3>
 <p class="sub">Qui sotto ci sono i suoi filtri. Cambiali, premi Calcola per vedere i numeri sul passato, poi «Crea strategia»: nasce una versione nuova, la vecchia resta com'è finché non la togli.</p>
 {% if resto_parole %}<p class="sub" style="margin:6px 0 0">Resta anche la condizione in più: <span class="pill of">{{ resto_parole }}</span> <small>(il backtest qui non ne tiene conto)</small></p>{% endif %}</div>{% endif %}
 <form class="card" method="get"><h3>Filtri noti al segnale</h3>{% if modifica %}<input type="hidden" name="versione_di" value="{{ modifica.nome }}">{% endif %}{% if resto %}<input type="hidden" name="resto" value="{{ resto }}">{% endif %}<p class="sub">entrano nella condizione della strategia · si possono scegliere più valori; nessuno = tutti</p>
-<input type="hidden" name="g" value="{{ g }}">{% if request.GET.p %}<input type="hidden" name="p" value="{{ request.GET.p }}">{% endif %}
+<input type="hidden" name="g" value="{{ g }}">{% if acc_intera %}<input type="hidden" name="acc" value="0">{% endif %}{% if request.GET.p %}<input type="hidden" name="p" value="{{ request.GET.p }}">{% endif %}
 {% if periodo.da %}<input type="hidden" name="da" value="{{ periodo.da }}">{% endif %}{% if periodo.a %}<input type="hidden" name="a" value="{{ periodo.a }}">{% endif %}
 {% include "valuebet/pannello/_filtri_segnale.html" %}
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Calcola</button>
@@ -18,7 +20,16 @@
 {% include "valuebet/pannello/_nuova_strategia.html" %}
 </div>
 <div class="col">
-<div class="kpi k5">
+{% if k %}<div class="card"><h3>{{ gruppo_nome }} · {{ periodo.etichetta }} <span class="pill {{ v.stile }}">{% if v.nome == 'IN CORSO' %}campione in corso{% elif v.nome == 'CONFERMATA' %}sopra le soglie{% elif v.nome == 'SFAVOREVOLE' %}sfavorevole{% else %}sotto la soglia di affidabilità{% endif %}</span></h3>
+<p class="sub">Soglie: {{ acc_t.soglie.ordini }} ordini misurati, {{ acc_t.soglie.partite }} partite, z da {{ acc_t.soglie.z|num0:0 }}. È un'indicazione sul passato: il giudizio vero parte quando la strategia viene registrata.</p>
+{% include "valuebet/pannello/_accettazione.html" %}
+<div class="row"><span>Ordini</span><div class="b8"><div style="width:{{ v.n_pct|floatformat:0 }}%;background:#338ced"></div></div><span>{{ v.n|intero }}/{{ acc_t.soglie.ordini }}</span></div>
+<div class="row"><span>Partite</span><div class="b8"><div style="width:{{ v.p_pct|floatformat:0 }}%;background:#338ced"></div></div><span>{{ v.partite|intero }}/{{ acc_t.soglie.partite }}</span></div></div>
+<div class="grid g2">
+<div class="card"><h3>Unità corrette, giorno per giorno</h3><p class="sub">risultato sulla carta per la probabilità di accettazione · {{ k.regolati|intero }} ordini regolati · calo massimo {{ calo_k|num }} u</p>{{ graf_k|safe }}</div>
+<div class="card">{% include "valuebet/pannello/_dim_corretta.html" with righe=k_sport nome="Sport" %}<div style="height:12px"></div>{% include "valuebet/pannello/_dim_corretta.html" with righe=k_mercati nome="Mercato" %}</div>
+</div>
+{% else %}<div class="kpi k5">
 <div class="k"><p>Ordini sulla carta</p><b>{{ c.n|intero }}</b><small>regolati</small></div>
 <div class="k"><p>Unità sulla carta</p><b class="{{ c.unita|segno }}">{{ c.unita|num }}</b><small>alla quota chiesta</small></div>
 <div class="k"><p>Resa</p><b class="{{ c.resa|segno }}">{{ c.resa|pct }}</b><small>a ordine</small></div>
@@ -32,7 +43,8 @@
 <h3 style="margin-top:12px">Per mercato</h3><div class="tab"><table><tr><th class="l">Mercato</th><th>Ordini</th><th>Unità</th><th>Resa</th></tr>
 {% for x in c.mercati %}<tr><td class="l">{{ x.nome }}</td><td>{{ x.n|intero }}</td><td class="{{ x.unita|segno }}">{{ x.unita|num }}</td><td>{{ x.resa|pct }}</td></tr>{% endfor %}</table></div></div>
 </div>
-<div class="card"><h3>Matrice sulla carta</h3><p class="sub">scegli righe e colonne · ordini regolati sulla carta</p>{% include "valuebet/pannello/_matrice.html" with m=m %}</div>
+{% endif %}
+<div class="card"><h3>Matrice sulla carta</h3><p class="sub">scegli righe e colonne · {% if k %}ordini misurati contro la chiusura di Pinnacle, pesati con l'accettazione{% else %}ordini regolati sulla carta{% endif %}</p>{% include "valuebet/pannello/_matrice.html" with m=m %}</div>
 <div class="card"><h3>Sport × fascia di quota</h3>{% include "valuebet/pannello/_matrice.html" with m=m2 %}</div>
 </div></div>
 {% endblock %}

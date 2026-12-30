@@ -1,0 +1,9 @@
+{% load vb %}{# giudizio fatto a casa, lo stesso delle schede Telegram: `v` = accettazione.scheda #}
+<div class="kpi">
+<div class="k"><p>CLV corretta</p><b class="{{ v.corretta.media|segno }}">{{ v.corretta.media|pct100 }}</b><small>{% if v.errore2 %}±{{ v.errore2|cento|num0:1 }} · {% endif %}z {{ v.corretta.z|num:2 }}</small></div>
+<div class="k"><p>Accettate attese</p><b>{{ v.attese_al_giorno|num0:1 }}</b><small>al giorno, su {{ v.al_giorno|num0:0 }} ordini</small></div>
+<div class="k"><p>Unità al mese</p><b class="{{ v.mese.u|segno }}">{{ v.mese.u|num:0 }}</b><small>{% if v.mese %}da {{ v.mese.da|num:0 }} a {{ v.mese.a|num:0 }}{% else %}troppo presto{% endif %}</small></div>
+<div class="k"><p>Utile previsto al mese</p><b class="{{ v.puntate.utile|segno }}">{% if v.puntate.utile is not None %}{{ v.puntate.utile|num:0 }} €{% else %}—{% endif %}</b><small>{% if v.puntate.utile_da is not None %}un mese può stare tra {{ v.puntate.utile_da|num:0 }} e {{ v.puntate.utile_a|num:0 }} €{% endif %}</small></div>
+<div class="k"><p>Volume al mese</p><b>{% if v.puntate %}{{ v.puntate.mese|intero }} €{% else %}—{% endif %}</b><small>{% if v.puntate %}media {{ v.puntate.media|num0:1 }} € a giocata, da {{ v.puntate.minimo|intero }} a {{ v.puntate.massimo|intero }}{% endif %}</small></div>
+<div class="k"><p>Sul conto</p><b>{{ v.accettate|intero }}<small> su {{ v.tentate|intero }}</small></b><small>accettate; CLV vera {{ v.vera.media|pct100 }}</small></div>
+</div>

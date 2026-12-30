@@ -72,6 +72,13 @@ def pct100(x, d=1):
 
 
 @register.filter
+def cento(x):
+    """Frazione → numero in centesimi (0,012 → 1,2), da scrivere con num0."""
+    x = _numero(x)
+    return None if x is None else x * 100
+
+
+@register.filter
 def sfondo(c):
     """Colore di una cella di matrice: verde se rende, rosso se perde, più forte quanto più è lontana da zero;
     sbiadita sotto le 20 giocate."""

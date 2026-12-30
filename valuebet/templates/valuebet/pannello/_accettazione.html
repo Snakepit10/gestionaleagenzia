@@ -1,0 +1,8 @@
+{% load vb %}{# numeri corretti con l'accettazione di un gruppo di ordini: `k` = accettazione.conto #}<div class="kpi" style="grid-template-columns:repeat(auto-fit,minmax(125px,1fr))">
+<div class="k"><p>Accettate attese</p><b>{{ k.attese_g|num0:1 }}<small> al giorno</small></b><small>{{ k.attese|intero }} su {{ k.ordini|intero }} ordini sulla carta</small></div>
+<div class="k"><p>CLV corretta</p><b class="{{ k.c.media|segno }}">{{ k.c.media|pct100 }}</b><small>{% if k.errore2 %}±{{ k.errore2|cento|num0:1 }} · {% endif %}carta intera {{ k.carta.media|pct100 }}</small></div>
+<div class="k"><p>Affidabilità (z)</p><b class="{{ k.c.z|segno }}">{{ k.c.z|num:2 }}</b><small>{{ k.c.n|default:0|intero }} misurati · {{ k.c.partite|default:0|intero }} partite</small></div>
+<div class="k"><p>Unità previste al mese</p><b class="{{ k.mese.u|segno }}">{{ k.mese.u|num:0 }}</b><small>{% if k.mese %}da {{ k.mese.da|num:0 }} a {{ k.mese.a|num:0 }}{% else %}servono 20 partite misurate{% endif %}</small></div>
+<div class="k"><p>Unità corrette finora</p><b class="{{ k.unita|segno }}">{{ k.unita|num }}</b><small>{{ k.resa|pct }} a giocata · carta intera {{ k.unita_carta|num }}</small></div>
+</div>
+<p class="sub" style="margin:-4px 0 12px">Le due metà del periodo (CLV corretta): <span class="{{ k.meta1.media|segno }}">{{ k.meta1.media|pct100 }}</span> · <span class="{{ k.meta2.media|segno }}">{{ k.meta2.media|pct100 }}</span>{% if k.tentate %} · provati sul conto {{ k.tentate|intero }}, accettati {{ k.accettate|intero }}{% endif %}{% if k.tenuta < 1 %} · volume abbassato al {{ k.tenuta|cento|num0:0 }}% perché Goldbet ne accetta meno del previsto{% endif %}</p>

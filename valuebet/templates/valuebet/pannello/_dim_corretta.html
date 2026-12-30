@@ -1,0 +1,3 @@
+{% load vb %}<div class="tab stretta"><table><tr><th class="l">{{ nome }}</th><th>Attese</th><th>CLV</th><th>z</th><th>Unità</th></tr>
+{% for x in righe %}<tr><td class="l">{{ x.nome }}</td><td>{{ x.attese|intero }}</td><td class="{{ x.c.media|segno }}">{{ x.c.media|pct100 }}</td><td>{{ x.c.z|num }}</td><td class="{{ x.unita|segno }}">{{ x.unita|num }}</td></tr>
+{% empty %}<tr><td class="l" colspan="5">Nessun ordine con questi filtri.</td></tr>{% endfor %}</table></div>
