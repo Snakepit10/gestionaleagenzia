@@ -33,6 +33,7 @@ svg{width:100%;height:auto;display:block} .g{stroke:#1d242d} .t{fill:#7f8a98;fon
 #nuv{position:fixed;display:none;background:#1a212b;border:1px solid #344152;border-radius:7px;padding:7px 10px;font-size:12px;line-height:1.5;pointer-events:none;z-index:12;box-shadow:0 4px 14px #0008}
 .piu{color:#5aa9f0;font-size:12px;margin-top:4px} tr.figlia td{background:#0e1218;padding-top:5px;padding-bottom:5px} .vuoto{color:#7f8a98;padding:30px 14px}
 @media(max-width:1100px){.wrap{flex-direction:column}.dx{width:auto;border-top:1px solid #1f2630}}
+#graf{touch-action:pan-y;user-select:none;-webkit-user-select:none} #graf *{pointer-events:none} .zoom{display:flex;gap:6px;justify-content:flex-end;margin:6px 0 2px} .zoom button{background:#1d222a;color:#e6e9ee;border:1px solid #2a313b;border-radius:6px;min-width:32px;padding:4px 10px;cursor:pointer;font-size:13px}
 .ore{margin:8px 0 2px;font-size:12px;color:#8b95a3}.ore button{background:#1d222a;color:#e6e9ee;border:1px solid #2a313b;border-radius:6px;padding:3px 9px;margin-left:5px;cursor:pointer;font-size:12px}.ore button.on{background:#e8a23d;color:#111;border-color:#e8a23d}
 
 /* 24/12/2026, il titolare: «puoi ottimizzare per smartphone la pagina?»: sotto i 760 px ogni linea è una scheda,
@@ -174,35 +175,58 @@ function passo(pt,X,Y,cls,fine){let d='',ap=false;pt.forEach((p,i)=>{if(p[1]==nu
 let G=null, aperte=new Set(), ORE=6;
 const STRETTO=()=>matchMedia('(max-width:760px)').matches, alto=()=>document.documentElement.style.setProperty('--alto',document.querySelector('.top').offsetHeight+'px');
 addEventListener('resize',alto); setTimeout(alto,0);
-document.addEventListener('click',e=>{const b=e.target.closest('[data-ore]'); if(b){ORE=+b.dataset.ore; caricaLinea()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ore]'); if(b){ORE=+b.dataset.ore; Z=null; caricaLinea()}});
 function tipo(r){return r.senza==='fermo'?['Senza calo','fermo']:r.senza?['Calo su altra linea','altra']:r.calo>-0.02?['Ritocco','rit']:r.passi>1?['A piccoli passi','passi']:['Calo forte','forte']}
+// zoom: Z = finestra di tempo mostrata della riga scelta; ogni riga nuova riparte dal grafico intero
+let Z=null, dita=new Map(), presa=null; const ZMIN=6e4;
+function zoomA(a,b){if(!G)return; const tot=G.a-G.da, d=Math.min(tot,Math.max(ZMIN,b-a)), c=(a+b)/2; a=Math.max(G.da,Math.min(G.a-d,c-d/2)); Z=d>=tot*.995?null:{k:scelta,a,b:a+d}; const s=document.getElementById('graf'); if(s)s.innerHTML=G.interno()}
+function zoomSu(f,t){if(!G)return; const d=G.fine-G.t0, n=Math.min(G.a-G.da,Math.max(ZMIN,d*f)), q=(t-G.t0)/Math.max(1,d); zoomA(t-q*n,t-q*n+n)}
+const tempoDi=x=>{const b=document.getElementById('graf').getBoundingClientRect(); return G.t0+((x-b.left)/b.width*G.W-46)/(G.W-58)*(G.fine-G.t0)};
+document.addEventListener('wheel',e=>{if(!G||!e.target.closest?.('#graf'))return; e.preventDefault(); zoomSu(Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.003),tempoDi(e.clientX))},{passive:false});
+document.addEventListener('dblclick',e=>{if(G&&e.target.closest?.('#graf'))zoomA(G.da,G.a)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-z]'); if(b&&G){const f=+b.dataset.z; f?zoomSu(f,(G.t0+G.fine)/2):zoomA(G.da,G.a)}});
+const ancora=()=>{const x=[...dita.values()]; presa=x.length&&G?{x,a:G.t0,b:G.fine}:null};
+document.addEventListener('pointerdown',e=>{if(!G||e.button||!e.target.closest?.('#graf'))return; dita.set(e.pointerId,e.clientX); ancora()});
+document.addEventListener('pointermove',e=>{if(!dita.has(e.pointerId)||!presa||!G)return; dita.set(e.pointerId,e.clientX); const s=document.getElementById('graf'); if(!s)return;
+  const l=s.getBoundingClientRect(), w=l.width*(G.W-58)/G.W, o=l.left+l.width*46/G.W, d=presa.b-presa.a, x=[...dita.values()];
+  if(x.length>1){const p=Math.abs(presa.x[0]-presa.x[1]), n=Math.abs(x[0]-x[1]); if(p<10||n<10)return; const m=presa.a+((presa.x[0]+presa.x[1])/2-o)/w*d, nd=Math.min(G.a-G.da,Math.max(ZMIN,d*p/n)), a=m-((x[0]+x[1])/2-o)/w*nd; zoomA(a,a+nd)}
+  else if(Z&&Math.abs(x[0]-presa.x[0])>3){const k=(presa.x[0]-x[0])/w*d; zoomA(presa.a+k,presa.b+k)}});
+for(const n of ['pointerup','pointercancel'])document.addEventListener(n,e=>{if(dita.delete(e.pointerId))ancora()});
 function pannello(r){
-  const dx=document.getElementById('dx'); if(!r||!linea||lineaK!==scelta){return}
+  const dx=document.getElementById('dx'); if(dita.size)return; if(!r||!linea||lineaK!==scelta){return}
   const pt=linea.punti||[], v=(linea.value||[]).find(x=>x.si===r.si), cr=carrello(r), gbA=linea.gb||[], gbV=r.book==='eb'?[]:v?.serie?.gb?.length?v.serie.gb.map(p=>[p[0],p[1]]):[...(r.goldbet?[[r.t_ms,r.goldbet]]:[]),...(r.sosp?[[Date.now()-(cr.eta_s||1)*1000,null]]:cr.quota&&cr.quota!==r.goldbet?[[Math.max(Date.now()-(cr.eta_s||0)*1000,r.t_ms+1),cr.quota]]:[])], lim=linea.limiti||[];
   const gb=r.vicina?[]:[...(r.gbPassi||[]),...gbA,...gbV].sort((x,y)=>x[0]-y[0]).filter((x,i,a)=>!i||x[1]!==a[i-1][1]), giorni=(Date.now()-(pt.length?pt[0][0]:Date.now()))>864e5, oraL=t=>giorni?new Date(t).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+ora(t):ora(t);
   const p=String(r.partita||'').split(' - '), fine=r.chiusaP?Math.min(Date.now(),r.inizio_ms):Date.now(), t0=Math.min(pt.length?pt[0][0]:fine-6e5,gb.length?gb[0][0]:fine), W=510,H=220;
   // 31/12/2026: la quota di Eurobet (sola misura); la linea si ferma all'ultima lettura, non arriva ad adesso
   const ebA=(linea.eb||[]).filter(x=>x[0]<=fine), ebL=Math.min(fine,linea.eb_letta||0), eb=ebA.filter((x,i)=>x[0]>=t0||i+1>=ebA.length||ebA[i+1][0]>t0).map(x=>[Math.max(t0,x[0]),x[1]]).filter(x=>x[0]<=ebL), uE=eb[eb.length-1];
-  const vals=[...pt.map(x=>x[2]||x[1]),...gb.map(x=>x[1]),...eb.map(x=>x[1])].filter(x=>x), lo=Math.min(...vals)*0.985, hi=Math.max(...vals)*1.015;
-  const X=t=>46+(W-58)*(t-t0)/Math.max(1,fine-t0), Y=y=>12+(H-50)*(hi-y)/Math.max(1e-9,hi-lo);
-  const max=pt.reduce((m,x)=>x[1]>m[1]?x:m,pt[0]||[0,0]), mL=Math.max(1,...lim.map(x=>x[1]));
+  const tts=(tent[r.si]||[]).filter(x=>x.t_ms>=t0&&x.t_ms<=fine).sort((a,b)=>a.t_ms-b.t_ms), colT=x=>x.esito==='accettata'?'#5ee0a0':'#ff6b5e';
+  const max=pt.reduce((m,x)=>x[1]>m[1]?x:m,pt[0]||[0,0]); let trendT='';
+  // 31/12/2026, il titolare: «è possibile fare lo zoom sui grafici?»: il disegno sta in una funzione, che si rifà sulla
+  // finestra di tempo Z (rotella, dita, trascinamento) senza ricostruire il pannello; anche l'asse delle quote si adatta
+  const interno=()=>{
+  const z0=Z&&Z.k===scelta?Math.max(t0,Z.a):t0, z1=Z&&Z.k===scelta?Math.min(fine,Z.b):fine, vis=(a,f)=>a.filter((x,i)=>x[0]<=z1&&(i+1<a.length?a[i+1][0]:f)>=z0);
+  const vals=[...vis(pt,fine).map(x=>x[2]||x[1]),...vis(gb,fine).map(x=>x[1]),...vis(eb,ebL).map(x=>x[1])].filter(x=>x); if(!vals.length)vals.push(1.9,2.1);
+  const lo=Math.min(...vals)*0.985, hi=Math.max(...vals)*1.015;
+  const X=t=>46+(W-58)*(t-z0)/Math.max(1,z1-z0), Y=y=>12+(H-50)*(hi-y)/Math.max(1e-9,hi-lo);
+  const mL=Math.max(1,...lim.map(x=>x[1]));
   let assi='';for(let i=0;i<4;i++){const y=lo+(hi-lo)*(i+.5)/4;assi+=`<line x1="46" x2="${W-12}" y1="${Y(y)}" y2="${Y(y)}" class="g"/><text x="40" y="${Y(y)+4}" class="t" text-anchor="end">${q(y)}</text>`}
   const fasce=[...(v?.fasce||[]),...(v?[[v.trovata_ms,v.finita_ms||fine]]:[])].map(f=>`<rect x="${X(Math.max(t0,f[0]))}" y="12" width="${Math.max(1,X(f[1])-X(Math.max(t0,f[0])))}" height="${H-50}" class="b"/>`).join('');
   const lims=lim.map((x,i)=>{const x1=X(Math.max(t0,x[0])),x2=X(i+1<lim.length?lim[i+1][0]:fine),h=4+14*x[1]/mL;return `<rect x="${x1}" y="${H-22-h}" width="${Math.max(1,x2-x1)}" height="${h}" class="l"/>`}).join('');
   // asse dell'orario: tacche a passo tondo (da 10 s a 1 giorno), con i secondi o la data quando servono
-  const durata=fine-t0, PASSI=[1e4,3e4,6e4,12e4,3e5,6e5,9e5,18e5,36e5,72e5,108e5,216e5,432e5,864e5], quante=W<420?4:6, passoT=PASSI.find(x=>durata/x<=quante)||Math.ceil(durata/quante/864e5)*864e5;
-  const fuso=new Date(t0).getTimezoneOffset()*6e4, etT=t=>{const d=new Date(t),hm=d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});return passoT<6e4?d.toLocaleTimeString('it-IT'):passoT>=864e5?d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}):durata>864e5?d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+hm:hm};
-  let tacche='';for(let t=Math.ceil((t0-fuso)/passoT)*passoT+fuso;t<=fine;t+=passoT){const x=X(t);tacche+=`<line x1="${x}" x2="${x}" y1="12" y2="${H-22}" class="g"/><line x1="${x}" x2="${x}" y1="${H-22}" y2="${H-18}" class="tk"/><text x="${x}" y="${H-5}" class="t" text-anchor="${x<70?'start':x>W-40?'end':'middle'}">${etT(t)}</text>`}
+  const durata=z1-z0, PASSI=[1e4,3e4,6e4,12e4,3e5,6e5,9e5,18e5,36e5,72e5,108e5,216e5,432e5,864e5], quante=W<420?4:6, passoT=PASSI.find(x=>durata/x<=quante)||Math.ceil(durata/quante/864e5)*864e5;
+  const fuso=new Date(z0).getTimezoneOffset()*6e4, etT=t=>{const d=new Date(t),hm=d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});return passoT<6e4?d.toLocaleTimeString('it-IT'):passoT>=864e5?d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}):durata>864e5?d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+hm:hm};
+  let tacche='';for(let t=Math.ceil((z0-fuso)/passoT)*passoT+fuso;t<=z1;t+=passoT){const x=X(t);tacche+=`<line x1="${x}" x2="${x}" y1="12" y2="${H-22}" class="g"/><line x1="${x}" x2="${x}" y1="${H-22}" y2="${H-18}" class="tk"/><text x="${x}" y="${H-5}" class="t" text-anchor="${x<70?'start':x>W-40?'end':'middle'}">${etT(t)}</text>`}
   // i tentativi di giocata della selezione: riga tratteggiata e pallino alla quota chiesta (verde accettata, rosso no)
-  const tts=(tent[r.si]||[]).filter(x=>x.t_ms>=t0&&x.t_ms<=fine).sort((a,b)=>a.t_ms-b.t_ms), colT=x=>x.esito==='accettata'?'#5ee0a0':'#ff6b5e';
   const segni=tts.map(x=>{const xx=X(x.inizio_ms||x.t_ms),qq=x.letta||x.chiesta,yy=qq?Math.min(H-38,Math.max(12,Y(qq))):12;return `<line x1="${xx}" x2="${xx}" y1="12" y2="${H-38}" stroke="${colT(x)}" stroke-width="1" stroke-dasharray="3 3" opacity=".8"/><circle cx="${xx}" cy="${yy}" r="4.5" fill="${colT(x)}" stroke="#0b0e12" stroke-width="2"/>`}).join('');
   // linea di tendenza della NVP: retta dei minimi quadrati sulla NVP letta a passi uguali di tempo (il grafico è a gradini)
-  let trend='', trendT='';
+  let trend='';
   if(pt.length>2&&fine-pt[0][0]>6e4){const N=80,a=pt[0][0],xs=[],ys=[];let j=0;for(let i=0;i<N;i++){const t=a+(fine-a)*i/(N-1);while(j+1<pt.length&&pt[j+1][0]<=t)j++;xs.push(i/(N-1));ys.push(pt[j][2]||pt[j][1])}
-    const mx=xs.reduce((s,x)=>s+x,0)/N,my=ys.reduce((s,y)=>s+y,0)/N,b=xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0)/xs.reduce((s,x)=>s+(x-mx)**2,0),y1=my-b*mx,y2=y1+b,cl=y=>Math.min(H-38,Math.max(12,Y(y)));
+    const mx=xs.reduce((s,x)=>s+x,0)/N,my=ys.reduce((s,y)=>s+y,0)/N,b=xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0)/xs.reduce((s,x)=>s+(x-mx)**2,0),y1=my-b*mx,y2=y1+b,cl=Y;
     trend=`<line x1="${X(a).toFixed(1)}" y1="${cl(y1).toFixed(1)}" x2="${X(fine).toFixed(1)}" y2="${cl(y2).toFixed(1)}" class="tr"/>`; trendT=`tendenza ${y2>=y1?'+':'−'}${q(Math.abs(y2/y1-1)*100,1)}%`}
-  G={pt,gb,eb,ebL,lim,X,t0,fine,W,H,v,tts};
-  const svg=vals.length?`<svg id="graf" viewBox="0 0 ${W} ${H}">${assi}${tacche}${fasce}${trend}${passo(pt.map(x=>[x[0],x[2]||x[1]]),X,Y,'p',fine)}${eb.length?passo(eb,X,Y,'eb',ebL):''}${passo(gb,X,Y,'c',v?.finita_ms&&!gb.length?v.finita_ms:fine)}${segni}<line id="mir" class="mir" y1="12" y2="${H-22}" style="display:none"/></svg>`:`<div class="vuoto">${r.chiusaP?'Per questa linea il grafico non è stato tenuto: si tengono le quattro linee con la value più alta di ogni partita.':'Nessuna storia per questa linea (il bot tiene gli ultimi cambi da quando è partito).'}</div>`;
+  G={pt,gb,eb,ebL,lim,X,t0:z0,fine:z1,da:t0,a:fine,W,H,v,tts,interno};
+  return `<clipPath id="zg"><rect x="46" y="6" width="${W-58}" height="${H-28}"/></clipPath>${assi}${tacche}<g clip-path="url(#zg)">${fasce}${trend}${passo(pt.map(x=>[x[0],x[2]||x[1]]),X,Y,'p',fine)}${eb.length?passo(eb,X,Y,'eb',ebL):''}${passo(gb,X,Y,'c',v?.finita_ms&&!gb.length?v.finita_ms:fine)}${segni}</g><line id="mir" class="mir" y1="12" y2="${H-22}" style="display:none"/>`};
+  const conDati=[...pt,...gb,...eb].some(x=>x[1]||x[2]); if(!conDati)G=null;
+  const svg=conDati?`<div class="zoom"><button data-z="0.5" aria-label="Ingrandisci">+</button><button data-z="2" aria-label="Rimpicciolisci">−</button><button data-z="0">Tutto</button></div><svg id="graf" viewBox="0 0 ${W} ${H}">${interno()}</svg>`:`<div class="vuoto">${r.chiusaP?'Per questa linea il grafico non è stato tenuto: si tengono le quattro linee con la value più alta di ogni partita.':'Nessuna storia per questa linea (il bot tiene gli ultimi cambi da quando è partito).'}</div>`;
   const tt=tent[r.si]||[], rif=tt.filter(x=>x.esito==='rifiutata').length, acc=tt.filter(x=>x.esito==='accettata').length;
   // Eurobet: la tabella dei cambi segue la sua quota, fino all'ultima lettura
   const EB=r.book==='eb', tb=EB?eb:gb;
@@ -251,8 +275,8 @@ document.addEventListener('click',e=>{const f=e.target.closest('[data-f]'),tr=e.
   else if(tr){const n=+tr.dataset.n, piu=e.target.closest('.piu');
     // sul telefono: «altre N linee» apre solo le linee, il resto della scheda apre il grafico a tutto schermo
     if(STRETTO()){ if(piu){aperte.has(n)?aperte.delete(n):aperte.add(n); disegna(); return} document.body.classList.add('aperto') }
-    else if(n){aperte.has(n)?aperte.delete(n):aperte.add(n)} scelta=tr.dataset.k; linea=null; document.getElementById('dx').innerHTML='<div class="vuoto">Carico…</div>'; disegna(); caricaLinea()}});
-const nuvola=e=>{const n=document.getElementById('nuv'),s=e.target.closest&&e.target.closest('#graf'); if(!s||!G){n.style.display='none';return}
+    else if(n){aperte.has(n)?aperte.delete(n):aperte.add(n)} scelta=tr.dataset.k; linea=null; Z=null; G=null; dita.clear(); document.getElementById('dx').innerHTML='<div class="vuoto">Carico…</div>'; disegna(); caricaLinea()}});
+const nuvola=e=>{const n=document.getElementById('nuv'),s=e.target.closest&&e.target.closest('#graf'); if(!s||!G||dita.size>1){n.style.display='none';return}
   const b=s.getBoundingClientRect(), x=(e.clientX-b.left)/b.width*G.W, t=G.t0+(x-46)/(G.W-58)*(G.fine-G.t0); if(t<G.t0||t>G.fine){n.style.display='none';return}
   const ult=(a)=>[...a].reverse().find(p=>p[0]<=t), p=ult(G.pt), g=ult(G.gb), eu=G.eb.length&&t<=G.ebL?ult(G.eb):null, l=ult(G.lim), m=document.getElementById('mir');
   m.setAttribute('x1',x);m.setAttribute('x2',x);m.style.display='';
