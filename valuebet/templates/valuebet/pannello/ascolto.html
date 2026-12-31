@@ -425,7 +425,7 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
       const tutte = x.tutte || [];
       const agg = (x.aggiornamenti || []);
       return `<details class="vb-partita" data-k="p${x.numero}"><summary>
-        <span class="vb-nome">${({Football: "⚽", Basketball: "🏀", Tennis: "🎾"})[x.sport] || ""} ${t(x.partita)}</span>
+        <span class="vb-nome">${({Football: "⚽", Basketball: "🏀", Tennis: "🎾", Hockey: "🏒"})[x.sport] || ""} ${t(x.partita)}</span>
         <span class="vb-tenue">${t(x.lega)} · tra ${vbDur(Math.round((x.inizio_ms - Date.now()) / 1000))}</span>
         ${vbPosto(x)}<span class="vb-tenue">${pr}</span>
         <span class="vb-destra">${x.cambi || 0} cambi · quote di ${vbDur(vbSec(x.letta_ms))} fa</span></summary>
