@@ -21,7 +21,7 @@
 </div>
 <div class="col">
 {% if k %}<div class="card"><h3>{{ gruppo_nome }} · {{ periodo.etichetta }} <span class="pill {{ v.stile }}">{% if v.nome == 'IN CORSO' %}campione in corso{% elif v.nome == 'CONFERMATA' %}sopra le soglie{% elif v.nome == 'SFAVOREVOLE' %}sfavorevole{% else %}sotto la soglia di affidabilità{% endif %}</span></h3>
-<p class="sub">Soglie: {{ acc_t.soglie.ordini }} ordini misurati, {{ acc_t.soglie.partite }} partite, z da {{ acc_t.soglie.z|num0:0 }}. È un'indicazione sul passato: il giudizio vero parte quando la strategia viene registrata.</p>
+<p class="sub">Soglie: {{ acc_t.soglie.ordini }} ordini misurati, {{ acc_t.soglie.partite }} partite, z da {{ acc_t.soglie.z|num0:0 }}{% if acc_t.soglie.ordini_min %}; prima, da {{ acc_t.soglie.ordini_min }} ordini, solo con una z più alta{% endif %}. È un'indicazione sul passato: il giudizio vero parte quando la strategia viene registrata.</p>
 {% include "valuebet/pannello/_accettazione.html" %}
 <div class="row"><span>Ordini</span><div class="b8"><div style="width:{{ v.n_pct|floatformat:0 }}%;background:#338ced"></div></div><span>{{ v.n|intero }}/{{ acc_t.soglie.ordini }}</span></div>
 <div class="row"><span>Partite</span><div class="b8"><div style="width:{{ v.p_pct|floatformat:0 }}%;background:#338ced"></div></div><span>{{ v.partite|intero }}/{{ acc_t.soglie.partite }}</span></div></div>

@@ -642,6 +642,16 @@ class Accettazione(TestCase):
             self.assertEqual(self.client.get(f'/valuebet/{pagina}g=pm-s&sb_min=90').status_code, 200)
 
 
+class CampioneDinamico(TestCase):
+    def test_meno_ordini_con_affidabilita_piu_alta(self):
+        from .accettazione import verdetto
+        s = {'ordini': 300, 'partite': 60, 'z': 2.0, 'ordini_min': 100, 'partite_min': 40}
+        nome = lambda n, p, z, s=s: verdetto({'c': {'n': n, 'partite': p, 'z': z}}, s)['nome']
+        self.assertEqual([nome(150, 45, 2.83), nome(150, 45, 2.82), nome(99, 45, 9.0), nome(300, 60, 2.0)],
+                         ['CONFERMATA', 'IN CORSO', 'IN CORSO', 'CONFERMATA'])
+        self.assertEqual(nome(150, 45, 5.0, {'ordini': 300, 'partite': 60, 'z': 2.0}), 'IN CORSO')      # fotografia vecchia
+
+
 class FiltroCalo(TestCase):
     """12/12/2026: filtro «dopo un calo di Pinnacle» (1 calo, 0 partita ferma dell'ascolto) nel Backtest e nelle strategie."""
 

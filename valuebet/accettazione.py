@@ -103,7 +103,9 @@ def verdetto(c: dict, soglie: dict) -> dict:
     x = c['c']
     n, p, z = (x['n'], x['partite'], x['z']) if x else (0, 0, None)
     if z is None or n < soglie['ordini'] or p < soglie['partite']:
-        i = 1
+        # campione dinamico (31/12/2026): prima dei 300 ordini basta un'affidabilità più alta
+        ridotto = (z is not None and 'ordini_min' in soglie and soglie['ordini_min'] <= n < soglie['ordini'] and p >= soglie['partite_min'])
+        i = 0 if ridotto and z >= soglie['z'] * (soglie['ordini'] / n) ** 0.5 else 1
     else:
         i = 0 if z >= soglie['z'] else 3 if z <= -soglie['z'] else 2
     return {'nome': NOMI[i], 'stile': STILI[i], 'n_pct': min(n / soglie['ordini'], 1) * 100, 'p_pct': min(p / soglie['partite'], 1) * 100,
