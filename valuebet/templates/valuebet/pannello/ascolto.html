@@ -4,12 +4,12 @@
 :root{--sfondo:#121212;--riquadro:#1a1a1a;--bordo:#2e2e2e;--testo:#efefef;--tenue:#9c9c9c;--buono:#4cd07d;--attesa:#e0b84a;--male:#ff7b7b}
 {% verbatim %}  .vb-graf { margin-top:8px; } .vb-graf svg { display:block; width:100%; height:78px; }
   .vb-graf path { fill:none; stroke-width:2; vector-effect:non-scaling-stroke; stroke-linejoin:round; }
-  .vb-graf-p { stroke:#5aa9f0; } .vb-graf-c { stroke:#e8a23d; } .vb-graf-eb { stroke:#b78bff; } .vb-graf-pp { fill:#5aa9f0; } .vb-graf-cc { fill:#e8a23d; }
+  .vb-graf-p { stroke:#5aa9f0; } .vb-graf-c { stroke:#e8a23d; } .vb-graf-eb { stroke:#b78bff; } .vb-graf-sn { stroke:#4dd0e1; } .vb-graf-pp { fill:#5aa9f0; } .vb-graf-cc { fill:#e8a23d; }
   .vb-graf-g { stroke:var(--bordo); stroke-width:1; vector-effect:non-scaling-stroke; }
   .vb-graf-n { stroke:var(--tenue); stroke-width:1; stroke-dasharray:3 3; vector-effect:non-scaling-stroke; }
   .vb-graf-l { display:flex; flex-wrap:wrap; gap:2px 12px; font-size:11.5px; color:var(--testo); margin-top:3px; }
   .vb-graf-l i { display:inline-block; width:10px; height:3px; border-radius:2px; margin-right:5px; vertical-align:middle; }
-  .vb-graf-l i.p { background:#5aa9f0; } .vb-graf-l i.c { background:#e8a23d; } .vb-graf-l i.eb { background:#b78bff; } .vb-graf-l i.b { background:#3ecf8e; opacity:.4; height:8px; }
+  .vb-graf-l i.p { background:#5aa9f0; } .vb-graf-l i.c { background:#e8a23d; } .vb-graf-l i.eb { background:#b78bff; } .vb-graf-l i.sn { background:#4dd0e1; } .vb-graf-l i.b { background:#3ecf8e; opacity:.4; height:8px; }
   .vb-graf.grande svg { height:auto; } .vb-graf-b { fill:#3ecf8e; opacity:.13; }
   .vb-graf-t { fill:var(--tenue); font-size:10px; } .vb-graf-e { fill:#2a3039; stroke:var(--tenue); } .vb-graf-en { fill:var(--testo); font-size:10px; font-weight:600; }
   .vb-graf-e.rifiutata, .vb-num.rifiutata { fill:#4a2326; stroke:var(--male); background:#4a2326; }
@@ -172,8 +172,8 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     const grande = !!o.grande, W = grande ? 860 : 280, H = grande ? 250 : 78, sx = grande ? 40 : 4, dx = 6, su = grande ? 22 : 6, giu = grande ? 20 : 6;
     const t0 = Math.min(...pin.map((p) => p[0]), ...gb.map((p) => p[0])), t1 = Math.max(o.fine || ora, t0 + 1000);
     // 31/12/2026: quota di Eurobet (sola misura), fino all'ultima lettura
-    const ebL = Math.min(t1, s.eb_letta || 0), eb = (s.eb || []).filter((p) => p[0] <= ebL).map((p) => [Math.max(t0, p[0]), p[1]]), uE = eb[eb.length - 1];
-    const val = [...pin.map((p) => p[1]), ...gb.filter((p) => p[1]).map((p) => p[1]), ...eb.filter((p) => p[1]).map((p) => p[1])];
+    const altri = [["eb", "Eurobet"], ["sn", "Snai"]].map(([k, n]) => { const L = Math.min(t1, s[k + "_letta"] || 0), pu = (s[k] || []).filter((p) => p[0] <= L).map((p) => [Math.max(t0, p[0]), p[1]]); return {k, n, L, pu, u: pu[pu.length - 1]}; }).filter((x) => x.pu.length);
+    const val = [...pin.map((p) => p[1]), ...gb.filter((p) => p[1]).map((p) => p[1]), ...altri.flatMap((x) => x.pu.filter((p) => p[1]).map((p) => p[1]))];
     let lo = Math.min(...val), hi = Math.max(...val); const pad = Math.max((hi - lo) * 0.12, 0.004); lo -= pad; hi += pad;
     const X = (t) => sx + (W - sx - dx) * (Math.min(Math.max(t, t0), t1) - t0) / (t1 - t0), Y = (v) => su + (H - su - giu) * (hi - v) / (hi - lo);
     const gradini = (punti, fino = t1) => { let d = "", aperta = false;
@@ -195,10 +195,10 @@ details.al{margin-top:8px}details.al summary{cursor:pointer;font-size:13px;color
     return `<div class="vb-graf ${grande ? "grande" : ""}"><svg viewBox="0 0 ${W} ${H}" ${grande ? "" : 'preserveAspectRatio="none"'} role="img" aria-label="NVP di Pinnacle e quota del carrello Goldbet nel tempo">
       ${assi}${(x.fasce || []).map((f) => `<rect x="${X(f[0]).toFixed(1)}" y="${su}" width="${Math.max(1, X(f[1]) - X(f[0])).toFixed(1)}" height="${H - su - giu}" class="vb-graf-b"><title>value di prima</title></rect>`).join("")}<rect x="${b0.toFixed(1)}" y="${su}" width="${Math.max(1, b1 - b0).toFixed(1)}" height="${H - su - giu}" class="vb-graf-b"><title>value sopra zero</title></rect>
       ${grande ? "" : `<line x1="${b0.toFixed(1)}" x2="${b0.toFixed(1)}" y1="2" y2="${H - 2}" class="vb-graf-n"><title>value trovata</title></line>`}${segni}${durata}
-      <path d="${gradini(pin)}" class="vb-graf-p"><title>NVP di Pinnacle</title></path>${eb.length ? `<path d="${gradini(eb, ebL)}" class="vb-graf-eb"><title>Eurobet</title></path>` : ""}<path d="${gradini(gb)}" class="vb-graf-c"><title>Goldbet</title></path>
+      <path d="${gradini(pin)}" class="vb-graf-p"><title>NVP di Pinnacle</title></path>${altri.map((x) => `<path d="${gradini(x.pu, x.L)}" class="vb-graf-${x.k}"><title>${x.n}</title></path>`).join("")}<path d="${gradini(gb)}" class="vb-graf-c"><title>Goldbet</title></path>
       <circle cx="${X(t1).toFixed(1)}" cy="${Y(uP[1]).toFixed(1)}" r="2.5" class="vb-graf-pp"/>${uG && uG[1] ? `<circle cx="${X(t1).toFixed(1)}" cy="${Y(uG[1]).toFixed(1)}" r="2.5" class="vb-graf-cc"/>` : ""}${tempi}
       </svg><div class="vb-graf-l"><span><i class="p"></i>NVP Pinnacle <b>${vbN(uP[1], 3)}</b></span>
-      <span><i class="c"></i>Goldbet <b>${uG && uG[1] ? vbN(uG[1]) : "sospeso"}</b></span>${uE ? `<span><i class="eb"></i>Eurobet <b>${uE[1] ? vbN(uE[1]) : "chiusa"}</b></span>` : ""}<span><i class="b"></i>value sopra zero</span>
+      <span><i class="c"></i>Goldbet <b>${uG && uG[1] ? vbN(uG[1]) : "sospeso"}</b></span>${altri.map((x) => `<span><i class="${x.k}"></i>${x.n} <b>${x.u[1] ? vbN(x.u[1]) : "chiusa"}</b></span>`).join("")}<span><i class="b"></i>value sopra zero</span>
       ${grande ? "" : `<span class="piccolo">${vbN(hi - pad)} – ${vbN(lo + pad)} · ${minuti} min</span>`}</div></div>`;
   };
   // 23/12/2026, il titolare: «la pagina delle value facciamola migliore, prendi spunto dai mercati finanziari. Così c'è
